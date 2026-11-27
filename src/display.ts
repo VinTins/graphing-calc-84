@@ -130,7 +130,12 @@ export class Display {
     if (screen.kind === 'pieces') status = 'PIECEWISE ' + screen.count + ' pieces'
     else if (screen.kind === 'wizard') status = screen.name + ' ' +
       (probabilityFields[screen.name][screen.selected] ?? 'Paste')
-    const previous = home.transcript.at(-1)
+    const selected = screen.kind !== 'home' || home.selection === null ? undefined : home.transcript[Math.floor(home.selection / 2)]
+    if (selected && home.selection !== null) {
+      status = home.selection % 2 === 0 ? 'History entry ' + inputText(selected.tokens)
+        : 'History answer ' + (selected.shown ?? formatAnswer(selected.result))
+    }
+    const previous = home.transcript.length > home.hiddenBefore ? home.transcript.at(-1) : undefined
     const input = inputText(home.input)
     const result = previous ? previous.shown ?? formatAnswer(previous.result) : ''
     const text = [status, input ? 'Input ' + input : '', result ? 'Answer ' + result : ''].filter(Boolean).join('. ')
@@ -138,6 +143,7 @@ export class Display {
     Object.assign(this.readout.dataset, {
       screen: screen.kind, input, answer: result, cursor: String(home.cursor), insert: String(home.insert),
       modifier: this.getModifier(), entry: modes.entry, angle: modes.angle, complex: modes.complex,
+      history: modes.keepHistory, historySelection: selected ? status : '',
     })
   }
 
@@ -146,6 +152,7 @@ export class Display {
     const lines: Row[] = []
     const mathPrint = modes.entry === 'MATHPRINT'
     for (const [index, item] of home.transcript.entries()) {
+      if (home.selection === null && index < home.hiddenBefore) continue
       const input = expressionRows(item.tokens, undefined, this.measure, LINE_WIDTH, mathPrint)
       lines.push(...input.map(box => ({ box, selected: home.selection === index * 2 })))
       const output = answerRows(item.shown ?? formatAnswer(item.result), this.measure, LINE_WIDTH, mathPrint)

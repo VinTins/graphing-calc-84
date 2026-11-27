@@ -1,7 +1,7 @@
 import { initialModes } from './modes'
 import { isTemplate } from './templates'
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 export type RecordValue = Record<string, unknown>
 
@@ -33,6 +33,19 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
     const entryExplicit = modes.entry === 'CLASSIC' && hasMathPrintHistory(record(slices.home))
     const entry = entryExplicit ? 'CLASSIC' : 'MATHPRINT'
     return { schemaVersion: 3, slices: { ...slices, modes: { ...modes, entry, entryExplicit } } }
+  },
+  3(previous) {
+    const slices = record(previous.slices)
+    const screen = record(slices.screen)
+    // The new row precedes the existing clock and language rows.
+    const nextScreen = screen.kind === 'mode' && typeof screen.row === 'number' && screen.row >= 13
+      ? { ...screen, row: screen.row + 1 } : screen
+    return { schemaVersion: 4, slices: {
+      ...slices,
+      home: { ...record(slices.home), hiddenBefore: 0 },
+      modes: { ...record(slices.modes), keepHistory: 'ON' },
+      screen: nextScreen,
+    } }
   },
 }
 

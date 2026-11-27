@@ -32,7 +32,7 @@ describe('entry mode migrations', () => {
     const store = createCalculatorStore()
     store.restore(upgraded)
     expect(store.state.modes.angle).toBe('DEGREE')
-    expect(store.state.home).toEqual(previous.slices.home)
+    expect(store.state.home).toEqual({ ...previous.slices.home, hiddenBefore: 0 })
   })
 
   it('keeps schema 2 Classic when MathPrint history proves the user switched', () => {
@@ -40,7 +40,7 @@ describe('entry mode migrations', () => {
     const store = createCalculatorStore()
     store.restore(previous)
     expect(store.state.modes).toMatchObject({ entry: 'CLASSIC', entryExplicit: true, angle: 'DEGREE' })
-    expect(store.state.home).toEqual(previous.slices.home)
+    expect(store.state.home).toEqual({ ...previous.slices.home, hiddenBefore: 0 })
   })
 
   it('records Classic only when the user confirms the entry row and keeps it on restore', () => {

@@ -1,5 +1,5 @@
 import { deferredKeys, unavailableMessage } from './availability'
-import { type CalculatorStore, type HomeState, type Screen, HISTORY_LIMIT } from './calculator-state'
+import { type CalculatorStore, type HomeState, type Screen, CALCULATION_LIMIT, HISTORY_LIMIT } from './calculator-state'
 import { changeClock, clockDraft, clockLabels, storeClock } from './clock'
 import { CalcError } from './errors'
 import { formatAnswer } from './format'
@@ -7,7 +7,7 @@ import { keys } from './keys'
 import { evaluate } from './math'
 import { menus, menuIndex, type MenuGroup } from './menus'
 import { modeRowCount, modeRows, selectedModeColumn } from './modes'
-import { decode, type Scalar } from './numbers'
+import { decode, type Scalar, type Value } from './numbers'
 import { newWizard, sampler } from './probability-wizard'
 import { isStructure, newTemplate, templateSpan, verticalTemplateMove, type Template } from './templates'
 import { isDigit, isToken } from './tokens'
@@ -159,7 +159,11 @@ export class Calculator {
   }
 
   private remove(): void {
-    const { input, cursor } = this.store.state.home
+    const { input, cursor, selection } = this.store.state.home
+    if (selection !== null) {
+      this.removeCalculation(selection)
+      return
+    }
     if (cursor === input.length) return
     const span = templateSpan(input, cursor)
     const cut = span?.start ?? cursor
@@ -168,10 +172,24 @@ export class Calculator {
   }
 
   private clear(): void {
-    const home = this.store.state.home
+    const { home, modes } = this.store.state
+    if (home.selection !== null && modes.keepHistory === 'OFF') {
+      this.removeCalculation(home.selection)
+      return
+    }
     this.edit({
       input: [], cursor: 0, insert: false, selection: null, recallIndex: null,
-      transcript: home.input.length === 0 ? [] : home.transcript,
+      hiddenBefore: home.input.length ? home.hiddenBefore : home.transcript.length,
+    })
+  }
+
+  private removeCalculation(selection: number): void {
+    const { transcript, hiddenBefore } = this.store.state.home
+    const index = Math.floor(selection / 2)
+    const remaining = transcript.filter((_, i) => i !== index)
+    this.edit({
+      transcript: remaining, hiddenBefore: hiddenBefore - (index < hiddenBefore ? 1 : 0),
+      selection: remaining.length ? Math.min(index, remaining.length - 1) * 2 : null,
     })
   }
 
@@ -202,8 +220,8 @@ export class Calculator {
       const selection = home.selection
       const line = home.transcript[Math.floor(selection / 2)]
       const value = decode(line.result)
-      if (selection % 2 !== 0 && Array.isArray(value)) return
-      const tokens = selection % 2 === 0 ? line.tokens : numberTokens(value as Scalar)
+      if (selection % 2 !== 0 && Array.isArray(value) && modes.keepHistory === 'OFF') return
+      const tokens = selection % 2 === 0 ? line.tokens : valueTokens(value)
       const input = [...home.input]
       input.splice(home.cursor, 0, ...tokens)
       this.edit({ input, cursor: home.cursor + tokens.length, selection: null, recallIndex: null })
@@ -217,10 +235,12 @@ export class Calculator {
       const variables = result.target ? { ...memory.variables, [result.target]: result.value } : memory.variables
       const shown = formatAnswer(result.value, modes, result.presentation)
       const seed = result.seed ?? memory.seed
+      const transcript = [...home.transcript, { tokens: [...input], result: result.value, shown }]
+      const dropped = Math.max(0, transcript.length - CALCULATION_LIMIT)
       this.store.patch({
         home: {
           ...home, entries, input: [], cursor: 0, insert: false, recallIndex: null,
-          transcript: [...home.transcript, { tokens: [...input], result: result.value, shown }].slice(-HISTORY_LIMIT),
+          transcript: transcript.slice(dropped), hiddenBefore: Math.max(0, home.hiddenBefore - dropped),
         },
         memory: {
           variables, ans: result.value, ...(seed ? { seed } : {}),
@@ -422,6 +442,11 @@ export class Calculator {
 function digits(value: string): string[] {
   const normalized = value.replace('e+', 'e')
   return Array.from(normalized, char => char === '-' ? 'neg' : char === 'e' ? 'EE' : char)
+}
+
+function valueTokens(value: Value): string[] {
+  if (!Array.isArray(value)) return numberTokens(value)
+  return ['{', ...value.flatMap((element, index) => index ? [',', ...numberTokens(element)] : numberTokens(element)), '}']
 }
 
 function numberTokens(value: Scalar): string[] {

@@ -34,7 +34,7 @@ describe('MODE', () => {
 
   it('edits and validates the calculator clock', () => {
     const { press, store } = setup()
-    press('mode', ...Array<string>(12).fill('down'), 'enter')
+    press('mode', ...Array<string>(modeRows.length - 1).fill('down'), 'enter')
     expect(store.state.screen.kind).toBe('clock')
     press(...Array<string>(7).fill('down'), 'right', 'down', 'enter')
     expect(store.state.modes.clock.shown).toBe(true)

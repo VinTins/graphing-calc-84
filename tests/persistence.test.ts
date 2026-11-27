@@ -167,7 +167,7 @@ describe('whole-store saves', () => {
     const disk = await openPersistence(store, { name })
     expect(store.snapshot()).toEqual({
       schemaVersion: SCHEMA_VERSION,
-      slices: { ...previous.slices, modes: initialModes() },
+      slices: { ...previous.slices, home: { ...previous.slices.home, hiddenBefore: 0 }, modes: initialModes() },
     })
     store.patch({ modes: { ...store.state.modes, angle: 'DEGREE', entry: 'MATHPRINT', complex: 'a+bi' } })
     expect(await disk.flush()).toBe(true)

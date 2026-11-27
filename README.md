@@ -43,3 +43,7 @@ Open the app once online before using it in airplane mode. To move your data to 
 - In MathPrint, pressing **^** within an exponent creates a nested exponent. Press **→** at the end of the exponent to return to the main expression.
 - Deferred keys and menu items show **NOT YET AVAILABLE – coming in M#** with the planned milestone.
 - MathPrint is the default on upgrade unless the saved data establishes that you chose Classic. Selecting Classic in MODE and pressing **ENTER** records that choice for future reloads, backups, and upgrades.
+
+## Home history
+
+Keep history after CLEAR is ON by default in MODE. Press CLEAR on a blank line to hide prior calculations. Press ↑ to browse the last 100 input/answer pairs and ENTER to paste a selection. The history is saved offline, included in backups, and cleared by RAM reset. OFF follows the device's history actions, including CLEAR deleting a highlighted pair and list answers staying in history. Empty-line CLEAR still hides the screen in both settings.

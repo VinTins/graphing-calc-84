@@ -42,7 +42,7 @@ describe('key state and home editor', () => {
     expect(store.state.home.input).toEqual(['Ans', '+', '1'])
   })
 
-  it('cycles ENTRY, pastes selected results, and retains ENTRY after clearing the transcript', () => {
+  it('cycles ENTRY, pastes selected results, and retains ENTRY after clearing the visible calculations', () => {
     const { store, press } = setup()
     press('1', 'add', '2', 'enter', '9', 'enter')
     press('second', 'enter')
@@ -54,7 +54,8 @@ describe('key state and home editor', () => {
     press('clear', 'up', 'enter')
     expect(store.state.home.input).toEqual(['9'])
     press('clear', 'clear', 'second', 'enter')
-    expect(store.state.home.transcript).toHaveLength(0)
+    expect(store.state.home.transcript).toHaveLength(2)
+    expect(store.state.home.hiddenBefore).toBe(2)
     expect(store.state.home.input).toEqual(['9'])
   })
 

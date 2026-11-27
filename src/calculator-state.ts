@@ -11,6 +11,7 @@ import { validStructures } from './templates'
 import { isToken, isVariable } from './tokens'
 
 export const HISTORY_LIMIT = 50
+export const CALCULATION_LIMIT = 100
 
 export interface Calculation {
   tokens: string[]
@@ -24,6 +25,7 @@ export interface HomeState {
   insert: boolean
   entries: string[][]
   transcript: Calculation[]
+  hiddenBefore: number
   recallIndex: number | null
   selection: number | null
 }
@@ -53,6 +55,7 @@ const home: Slice<HomeState> = {
     insert: false,
     entries: [],
     transcript: [],
+    hiddenBefore: 0,
     recallIndex: null,
     selection: null,
   }),
@@ -72,6 +75,7 @@ const home: Slice<HomeState> = {
       input,
       entries,
       transcript,
+      hiddenBefore: index(data.hiddenBefore, transcript.length),
       cursor: index(data.cursor, input.length),
       insert: data.insert,
       recallIndex: data.recallIndex === null ? null : index(data.recallIndex, entries.length - 1),
