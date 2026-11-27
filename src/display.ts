@@ -1,6 +1,6 @@
 import { menuItems, type Modifier } from './calculator'
 import type { CalculatorStore, HomeState, Screen } from './calculator-state'
-import { catalogItems,catalogRows } from './catalog'
+import { catalogFor,catalogRows } from './catalog'
 import { catalogSyntax } from './catalog-help'
 import { clockLabels, clockText, dateText } from './clock'
 import { errorHelp } from './errors'
@@ -46,6 +46,7 @@ export class Display {
   private blink = true
   private lastState?:CalculatorStore['state']
   private lastModifier?:Modifier
+  private lastCasStatus=''
   private widths = new Map<string, number>()
   private currentRows: { home: HomeState; entry: Modes['entry']; rows: Row[] } | undefined
 
@@ -54,6 +55,7 @@ export class Display {
     private readonly readout: HTMLOutputElement,
     private readonly store: CalculatorStore,
     private readonly getModifier: () => Modifier,
+    private readonly getCasStatus:()=>string=()=>'',
   ) {
     const context = canvas.getContext('2d')
     if (!context) throw new Error('A 2D canvas is required.')
@@ -68,7 +70,7 @@ export class Display {
   }
 
   refresh(): void {
-    if(this.blink&&this.lastState===this.store.state&&this.lastModifier===this.getModifier())return
+    if(this.blink&&this.lastState===this.store.state&&this.lastModifier===this.getModifier()&&this.lastCasStatus===this.getCasStatus())return
     this.blink = true
     this.paint()
   }
@@ -91,6 +93,7 @@ export class Display {
   private paint(): void {
     this.lastState=this.store.state
     this.lastModifier=this.getModifier()
+    this.lastCasStatus=this.getCasStatus()
     const scale = window.devicePixelRatio || 1
     const width = Math.round(WIDTH * scale)
     const height = Math.round(HEIGHT * scale)
@@ -107,6 +110,22 @@ export class Display {
     if (screen.kind === 'off') return
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
+    if(screen.kind==='about') {
+      this.setFont(13,true);ctx.fillStyle=palette.result;ctx.fillText('ABOUT',PADDING,21)
+      this.menuLine(0,'Graphing Calc 84')
+      this.menuLine(2,'CAS engine: Giac / Xcas')
+      this.menuLine(3,'Bernard Parisse, Renée De Graeve')
+      this.menuLine(4,'and contributors')
+      this.menuLine(6,'GNU GPL version 3')
+      this.menuLine(7,'Source and notices in the repository')
+      return
+    }
+    if(this.lastCasStatus&&(screen.kind==='mode'||screen.kind==='home')) {
+      this.setFont(15,true);ctx.fillStyle=palette.result
+      ctx.fillText(this.lastCasStatus,PADDING,56)
+      if(this.lastCasStatus==='Calculating…')this.menuLine(2,'ON to cancel')
+      return
+    }
     const horizontal = modes.split === 'HORIZONTAL' && graph.view.panel === 'plot' && graph.plot
     if (horizontal && (screen.kind === 'home' || screen.kind === 'graph')) {
       this.graphDisplay.paintHorizontalHome(graph, modes, memory, stats, matrix.values, screen.kind === 'graph')
@@ -139,6 +158,7 @@ export class Display {
       return
     }
     if(screen.kind==='catalog') {
+      const catalogItems=catalogFor(screen.cas)
       this.setFont(12,true);ctx.fillStyle=palette.result;ctx.fillText('CATALOG',PADDING,21)
       ctx.textAlign='right';ctx.fillText(String(screen.selected+1)+'/'+catalogItems.length,WIDTH-PADDING,21);ctx.textAlign='left'
       ctx.fillStyle=palette.rule;ctx.fillRect(PADDING,31,LINE_WIDTH,1)
@@ -238,12 +258,13 @@ export class Display {
     const run=screen.kind==='program'&&program.view.kind==='run'?program.run:null
     if(screen.kind==='program')status=run?'PROGRAM '+runtimeStatus(run):programStatus(program)
     if(screen.kind==='catalog') {
-      const item=catalogItems[screen.selected]
+      const item=catalogFor(screen.cas)[screen.selected]
       status='CATALOG '+(screen.help?'Help '+catalogSyntax(item.token??'',item.label):item.label)
     }
     if(screen.kind==='programExport')status='EXPORT .8xp '+(programNames(this.store.state.program)[screen.selected]??'No saved programs')
     if(screen.kind==='programFileError')status=screen.message
     if(screen.kind==='drawPen')status='Pen '+(screen.down?'down':'up')+' X='+screen.x+' Y='+screen.y
+    if(screen.kind==='about')status='About. Graphing Calc 84. Giac / Xcas by Bernard Parisse, Renée De Graeve and contributors. GNU GPL version 3.'
     if (screen.kind === 'pieces') status = 'PIECEWISE ' + screen.count + ' pieces'
     else if (screen.kind === 'wizard') status = screen.name + ' ' +
       (probabilityFields[screen.name][screen.selected] ?? 'Paste')
@@ -255,15 +276,17 @@ export class Display {
     const previous = home.transcript.length > home.hiddenBefore ? home.transcript.at(-1) : undefined
     const input = inputText(home.input)
     const result = previous ? previous.shown ?? formatAnswer(previous.result) : ''
+    if(this.lastCasStatus)status=this.lastCasStatus
     const text = [status, input ? 'Input ' + input : '', result ? 'Answer ' + result : ''].filter(Boolean).join('. ')
     if (this.readout.textContent !== text) this.readout.textContent = text
     Object.assign(this.readout.dataset, {
       screen: screen.kind, input, answer: result, cursor: String(home.cursor), insert: String(home.insert),
       modifier: this.getModifier(), entry: modes.entry, angle: modes.angle, complex: modes.complex,
+      cas:modes.cas,exactApprox:modes.exactApprox,casStatus:this.lastCasStatus,
       history: modes.keepHistory, historySelection: selected ? status : '',
       programOutput: run?.lines.filter(Boolean).join('\n')??'',
       programState: run?runtimeStatus(run):'',
-      catalogItem:screen.kind==='catalog'?catalogItems[screen.selected].label:'',
+      catalogItem:screen.kind==='catalog'?catalogFor(screen.cas)[screen.selected].label:'',
       graphPanel: screen.kind === 'graph' ? this.store.state.graph.view.panel : '',
       graphX: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.x,modes) : '',
       graphY: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.y,modes) : '',
@@ -300,7 +323,8 @@ export class Display {
       if (home.selection === null && index < home.hiddenBefore) continue
       const input = expressionRows(item.tokens, undefined, this.measure, LINE_WIDTH, mathPrint)
       lines.push(...input.map(box => ({ box, selected: home.selection === index * 2 })))
-      const output = answerRows(item.shown ?? formatAnswer(item.result), this.measure, LINE_WIDTH, mathPrint)
+      const output = item.casResult?expressionRows(item.casResult.box,undefined,this.measure,LINE_WIDTH,true):
+        answerRows(item.shown ?? formatAnswer(item.result), this.measure, LINE_WIDTH, mathPrint)
       lines.push(...output.map(box => ({ box, right: true, selected: home.selection === index * 2 + 1 })))
     }
     lines.push(...expressionRows(home.input, home.selection === null ? home.cursor : undefined, this.measure, LINE_WIDTH, mathPrint)

@@ -173,7 +173,7 @@ describe('whole-store saves', () => {
     expect(store.snapshot()).toEqual({
       schemaVersion: SCHEMA_VERSION,
       slices: { ...previous.slices, graph: initialGraph(), stats: initialStats(), matrix: initialMatrices(), solver: initialSolver(),
-        program: initialPrograms(),
+        program: initialPrograms(), cas: { bindings: {} },
         home: { ...previous.slices.home, hiddenBefore: 0 }, modes: initialModes() },
     })
     store.patch({ modes: { ...store.state.modes, angle: 'DEGREE', entry: 'MATHPRINT', complex: 'a+bi' } })
@@ -188,7 +188,7 @@ describe('whole-store saves', () => {
   it('preserves a newer save when opening it with an older app', async () => {
     const name = databaseName()
     const raw = await openDB(name, 1, { upgrade: db => db.createObjectStore('data') })
-    const newer = { schemaVersion: 9, slices: { future: { important: 10 } } }
+    const newer = { schemaVersion: 11, slices: { future: { important: 10 } } }
     await raw.put('data', newer, 'snapshot')
     const store = createCalculatorStore()
     const disk = await openPersistence(store, { name })

@@ -41,7 +41,7 @@ const calculator = new Calculator(store, {
     downloadFile(name+'.8xp',new Blob([data],{type:'application/octet-stream'}))
   },
 }, () => {display.refresh();syncKeys?.(calculator.modifier)}, showNotice)
-const display = new Display(canvas, readout, store, () => calculator.modifier)
+const display = new Display(canvas, readout, store, () => calculator.modifier,()=>calculator.casStatus)
 store.subscribe(() => display.refresh())
 display.refresh()
 
@@ -56,6 +56,7 @@ async function start() {
     showNotice('Local storage is unavailable. Use MEM to back up your work.')
   }
   calculator.resumeProgram()
+  calculator.resumeCas()
 
   syncKeys=createKeypad(keypad,id=>calculator.press(id))
   syncKeys(calculator.modifier)
@@ -101,6 +102,7 @@ async function restoreFile(file: File) {
     else store.restore(JSON.parse(contents) as unknown)
     calculator.clearModifier()
     calculator.resumeProgram()
+    calculator.restoreCas()
     const saved = await persistence?.flush()
     if (saved !== false) showNotice('Backup restored.')
   } catch {

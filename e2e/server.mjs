@@ -8,6 +8,7 @@ const types = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.js': 'text/javascript',
+  '.wasm': 'application/wasm',
   '.json': 'application/manifest+json',
   '.png': 'image/png',
 }

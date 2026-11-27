@@ -6,6 +6,8 @@ import { isProgramCall,isStringLiteral,programCommandTokens,programGlyph } from 
 import { isGraphObject,isSystemValue } from './system-labels'
 import { extraCatalogTokens } from './catalog-commands'
 import { financeFunctions,isFinanceVariable,tvmFunctions } from './finance'
+import { casLabel,casNames,casToken } from './cas-commands'
+import { isCasExpression } from './cas-state'
 
 type Variable = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z' | 'θ'
 type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
@@ -42,13 +44,14 @@ const symbols = new Set([
   '°', '′', 'rad', '►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS',
   END, FIELD, matrixTranspose, ...matrixCommands, 'List►matr(', 'Matr►list(', ...statLabels, ...programCommandTokens,
   ...functionNames.map(name => name + '('),...extraCatalogTokens,...financeFunctions.map(name=>name+'('),
-  ...tvmFunctions,'Pmt_Bgn','Pmt_End',
+  ...tvmFunctions,'Pmt_Bgn','Pmt_End',...casNames.map(casToken),
 ])
 
 export function isToken(token: unknown): token is string {
   return typeof token === 'string' && (
     symbols.has(token) || isTemplate(token) || isDigit(token) || isVariable(token) || isReference(token) ||
-    isProgramCall(token) || isStringLiteral(token) || isGraphObject(token) || isFinanceVariable(token) || /^text-char:[a-z]$/u.test(token)
+    isProgramCall(token) || isStringLiteral(token) || isGraphObject(token) || isFinanceVariable(token) || /^text-char:[a-z]$/u.test(token) ||
+    (token.startsWith('cas-result:')&&isCasExpression(token.slice(11)))
   )
 }
 
@@ -64,7 +67,9 @@ const glyphs: Readonly<Record<string, string>> = {
 
 export const glyph = (token: string): string =>
   isTemplate(token) ? templates[token].glyph : glyphs[token] ?? programGlyph(token) ??
-    (token.startsWith('text-char:')?token.slice(10):token.startsWith('stat:')?token.slice(5):isFinanceVariable(token)?token.slice(4):token)
+    (token.startsWith('text-char:')?token.slice(10):token.startsWith('stat:')?token.slice(5):isFinanceVariable(token)?token.slice(4):
+      token.startsWith('cas-result:')?token.slice(11):token.startsWith('cas:')?casLabel(token.slice(4))+
+        (['cas:Define','cas:DelVar'].includes(token)?' ':token==='cas:Solve system'?'(':''):token)
 export const inputText = (tokens: readonly string[]): string => tokens.map(glyph).join('')
 
 export function isDmsSecond(tokens:readonly string[],position:number):boolean {

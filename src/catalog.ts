@@ -1,4 +1,5 @@
 import { alphabeticalLabels,symbolLabels } from './catalog-reference'
+import { casLabel,casNames,casToken } from './cas-commands'
 import { extraCatalogTokens } from './catalog-commands'
 import { baseLists } from './stats-state'
 import { distributionCommands } from './distributions'
@@ -62,6 +63,15 @@ export const catalogItems:readonly CatalogItem[]=[...new Set([...names,...symbol
 })
 
 export const catalogRows=9
-export function catalogJump(letter:string):number {
-  return catalogItems.findIndex(item=>letter==='θ'?!item.letter:item.letter===letter)
+const casItems:CatalogItem[]=casNames.map(name=>({label:casLabel(name),token:casToken(name),homeOnly:true,
+  letter:name.startsWith('►')||!/[A-Z]/iu.test(name[0])?undefined:name[0].toUpperCase()}))
+const casLabels=new Set(casItems.map(item=>item.label.toLowerCase()))
+const extendedCatalog=[
+  ...[...catalogItems.filter(item=>item.letter&&!casLabels.has(item.label.toLowerCase())),...casItems.filter(item=>item.letter)]
+    .sort((a,b)=>sortKey(a.label).localeCompare(sortKey(b.label),'en',{ignorePunctuation:true,sensitivity:'base'})),
+  ...catalogItems.filter(item=>!item.letter&&!casLabels.has(item.label.toLowerCase())),...casItems.filter(item=>!item.letter),
+]
+export const catalogFor=(cas=false):readonly CatalogItem[]=>cas?extendedCatalog:catalogItems
+export function catalogJump(letter:string,cas=false):number {
+  return catalogFor(cas).findIndex(item=>letter==='θ'?!item.letter:item.letter===letter)
 }

@@ -5,6 +5,7 @@ import { Calculator } from '../src/calculator'
 import { CALCULATION_LIMIT, createCalculatorStore } from '../src/calculator-state'
 import { SCHEMA_VERSION } from '../src/migrations'
 import { openPersistence } from '../src/persistence'
+import { modeRows } from '../src/modes'
 
 const actions = { backup() {}, restore() {}, reset() {} }
 
@@ -92,7 +93,7 @@ describe('Keep history after CLEAR', () => {
     expect(restored.state.modes.keepHistory).toBe('ON')
     expect(restored.state.home.transcript).toEqual(home.transcript)
     expect(restored.state.home.hiddenBefore).toBe(0)
-    expect(restored.state.screen).toEqual({kind:'mode', row:14, column:0})
+    expect(restored.state.screen).toEqual({kind:'mode', row:modeRows.length, column:0})
     expect(await disk.flush()).toBe(true)
     expect((await raw.get('data', 'snapshot')).schemaVersion).toBe(SCHEMA_VERSION)
     disk.close()

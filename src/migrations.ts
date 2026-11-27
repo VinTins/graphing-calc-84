@@ -9,8 +9,9 @@ import { initialSolver } from './solver-state'
 import { initialDrawing,initialPrograms } from './program-state'
 import { isTemplate } from './templates'
 import { initialFinance } from './finance'
+import { initialCas } from './cas-state'
 
-export const SCHEMA_VERSION = 9
+export const SCHEMA_VERSION = 10
 
 export interface SavedState {
   schemaVersion: number
@@ -70,6 +71,11 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
     const slices=record(previous.slices)
     return {schemaVersion:9,slices:{...slices,graph:{sequenceOffset:0,...record(slices.graph)},
       program:{...initialDrawing(),finance:initialFinance(),archived:[],...record(slices.program)}}}
+  },
+  9(previous) {
+    const slices=record(previous.slices),screen=record(slices.screen)
+    const next=screen.kind==='mode'&&typeof screen.row==='number'&&screen.row>=14?{...screen,row:screen.row+2}:screen
+    return {schemaVersion:10,slices:{...slices,modes:{...record(slices.modes),cas:'OFF',exactApprox:'AUTO'},cas:initialCas(),screen:next}}
   },
 }
 

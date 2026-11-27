@@ -98,3 +98,12 @@ Open **2nd → + (MEM) → Import .8xp** to pick a program from Files or Downloa
 - In **CATALOG**, press **+** to view arguments and **ENTER** to paste. **Archive** keeps the chosen variables through a RAM reset. Device-link, external-library, and flash compaction commands remain unavailable in the web app.
 
 Plots draw a first pass before filling in the full sample grid. Keyboard and touch users can continue navigating during that refinement.
+
+## M8 symbolic calculations
+
+- In **MODE**, set **CAS** to **ON**, press **ENTER**, then press **2nd → MODE** to return home. Wait for **Loading CAS…** to disappear. Undefined variables stay symbolic and stored values are substituted. The default **OFF** keeps the original TI-84 calculation behavior.
+- With CAS on, **APPS** opens **ALGEBRA**, **CALC**, and **OTHER**. The same commands are available in **2nd → 0 (CATALOG)**. For example, select **solve(** and enter `X²−5X+6=0,X)` to get `x=2 or x=3`.
+- **MODE → Exact/Approx** controls the result. **AUTO** keeps exact inputs exact and follows decimal inputs with an approximation. **EXACT** preserves fractions and radicals. **APPROX** gives a decimal when possible. Append **►Approx** or use **exact(** to override the mode for one expression.
+- Press **ON** to cancel a calculation. Unfinished calculations stop after ten seconds. Mode settings, symbolic definitions, and home history are included in **MEM → Backup** and cleared by **RAM reset**.
+
+The service worker caches Giac WebAssembly during the first online load. The app runs Giac in a separate worker when you turn CAS on. **MEM → About** shows credits. The [Giac source and packaging notes](public/cas/SOURCES.txt) identify the release and checksums, and [LICENSE](LICENSE) contains GPL-3.0.

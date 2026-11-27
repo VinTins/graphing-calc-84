@@ -3,7 +3,9 @@ import { archivedValues } from './archive'
 import { BasicExpression,needsBasicExpression } from './basic-expression'
 import { applyCalculatorCommand } from './calculator-commands'
 import { catalogZooms } from './catalog-commands'
-import { catalogItems,catalogJump,catalogRows } from './catalog'
+import { catalogFor,catalogJump,catalogRows } from './catalog'
+import { CasController } from './cas-controller'
+import type { CasClient } from './cas-client'
 import { type CalculatorStore, type HomeState, type Screen, CALCULATION_LIMIT, HISTORY_LIMIT } from './calculator-state'
 import { changeClock, clockDraft, clockLabels, storeClock } from './clock'
 import { CalcError } from './errors'
@@ -43,7 +45,7 @@ export interface MemoryActions {
 }
 
 export const menuItems = {
-  mem: ['RAM reset', 'Backup', 'Restore', 'Import .8xp', 'Export .8xp'],
+  mem: ['RAM reset', 'Backup', 'Restore', 'Import .8xp', 'Export .8xp','About'],
   reset: ['No', 'Reset'],
   error: ['Quit', 'Goto'],
 } as const
@@ -77,6 +79,7 @@ export class Calculator {
   private readonly solver:SolverController
   private readonly programs:ProgramController
   private readonly runtime:ProgramRuntime
+  private readonly symbolic:CasController
   private catalogLetterJump=true
 
   constructor(
@@ -84,7 +87,9 @@ export class Calculator {
     private readonly memoryActions: MemoryActions,
     private readonly redraw: () => void,
     private readonly notice: (message: string) => void = () => undefined,
+    casClient?:CasClient,
   ) {
+    this.symbolic=new CasController(store,redraw,notice,casClient)
     const key=(id:string,modifier:Modifier)=>this.graphKey(id,modifier)
     this.graph = new GraphController(store,key,notice)
     this.stats = new StatsController(store,key,token=>this.type(token),curve=>this.graph.drawTestCurve(curve))
@@ -108,6 +113,12 @@ export class Calculator {
   }
 
   resumeProgram():void {this.runtime.resume()}
+  resumeCas():void {
+    if(this.store.state.modes.cas==='ON')this.symbolic.warm()
+    else this.symbolic.off()
+  }
+  restoreCas():void {this.symbolic.restored()}
+  get casStatus():string {return this.symbolic.status}
 
   importProgram({name,lines}:ProgramFile):void {
     const {program}=this.store.state
@@ -121,6 +132,10 @@ export class Calculator {
   }
 
   press(id: string): void {
+    if(this.symbolic.busy) {
+      if(id==='on')this.symbolic.cancel()
+      return
+    }
     const screen = this.store.state.screen
     const run=this.runtime.active
     if(run?.status==='running'&&(!run.pending||run.pending.kind==='wait')) {
@@ -159,13 +174,15 @@ export class Calculator {
         const origin=screen.kind==='program'&&this.store.state.program.view.kind==='edit'?'program':
           screen.kind==='graph'&&this.graph.acceptsMenu()?'graph':'home'
         this.catalogLetterJump=true
-        this.store.patch({screen:{kind:'catalog',selected:0,origin}})
+        this.store.patch({screen:{kind:'catalog',selected:0,origin,...(origin==='home'&&this.store.state.modes.cas==='ON'?{cas:true}:{})}})
       }
       else if(screen.kind==='catalog')this.pressCatalog(screen,id,modifier)
       else if(screen.kind==='drawPen')this.pressPen(screen,id)
       else if (modifier === 'normal' && id === 'mode') this.openMode(1)
-      else if(modifier==='normal'&&id==='apps')this.openMenu('finance',false,false,
-        screen.kind==='program'&&this.store.state.program.view.kind==='edit')
+      else if(modifier==='normal'&&id==='apps') {
+        const editing=screen.kind==='program'&&this.store.state.program.view.kind==='edit'
+        this.openMenu(!editing&&this.store.state.modes.cas==='ON'?'cas':'finance',false,false,editing)
+      }
       else if(modifier==='normal'&&id==='vars')this.openMenu('vars',screen.kind==='graph'&&this.graph.acceptsMenu(),false,
         screen.kind==='program'&&this.store.state.program.view.kind==='edit')
       else if(modifier==='second'&&id==='program'&&screen.kind!=='program')this.openMenu('draw')
@@ -190,6 +207,9 @@ export class Calculator {
       else if (screen.kind === 'pieces') this.pressPieces(screen, id)
       else if (screen.kind === 'wizard') this.pressProbabilityWizard(screen, id, modifier)
       else if(screen.kind==='programExport'||screen.kind==='programFileError')this.pressProgramFiles(screen,id)
+      else if(screen.kind==='about') {
+        if(id==='clear'||id==='enter')this.store.patch({screen:{kind:'mem',selected:5}})
+      }
       else this.pressSystemMenu(screen, id)
     }
     this.redraw()
@@ -246,8 +266,9 @@ export class Calculator {
 
   private pressCatalog(screen:Extract<Screen,{kind:'catalog'}>,id:string,modifier:Modifier):void {
     const {selected,origin,help}=screen
+    const catalogItems=catalogFor(screen.cas)
     if(help&&id==='clear') {
-      this.store.patch({screen:{kind:'catalog',selected,origin}});return
+      this.store.patch({screen:{kind:'catalog',selected,origin,...(screen.cas?{cas:true}:{})}});return
     }
     if(!help&&id==='add'&&modifier==='normal') {
       this.store.patch({screen:{...screen,help:{draft:[],cursor:0}}});return
@@ -286,7 +307,7 @@ export class Calculator {
     }
     const jump=keys.get(id)?.alpha
     if(this.catalogLetterJump||modifier==='alpha'||modifier==='lock') {
-      const next=jump?catalogJump(jump):-1
+      const next=jump?catalogJump(jump,screen.cas):-1
       if(next>=0)pick(next)
     }
   }
@@ -433,7 +454,9 @@ export class Calculator {
       const value = decode(line.result)
       if(selection%2!==0&&line.stringValue===undefined&&
           (line.shown==='Done'||((Array.isArray(value)||isMatrix(value))&&modes.keepHistory==='OFF')))return
-      const tokens=selection%2===0?line.tokens:line.stringValue!==undefined?[stringLiteralToken(line.stringValue)]:valueTokens(value)
+      if(selection%2!==0&&modes.cas==='ON'&&line.casResult&&!line.casResult.paste)return
+      const tokens=selection%2===0?line.tokens:modes.cas==='ON'&&line.casResult?.paste?['cas-result:'+line.casResult.paste]:
+        line.stringValue!==undefined?[stringLiteralToken(line.stringValue)]:valueTokens(value)
       const input = [...home.input]
       input.splice(home.cursor, 0, ...tokens)
       this.edit({ input, cursor: home.cursor + tokens.length, selection: null, recallIndex: null })
@@ -486,6 +509,10 @@ export class Calculator {
           ...(draw.surface==='graph'?{screen:{kind:'graph'}}:{})})
         return
       }
+      if(modes.cas==='ON'&&!input.some(token=>token==='"'||token.startsWith('string:')||/^Str[0-9]$/u.test(token))) {
+        this.symbolic.submit(input)
+        return
+      }
       const basic=needsBasicExpression(input,working.program.stringAns)?expr.evaluate(input):undefined
       const stringValue=basic&&'text' in basic?basic.text:undefined
       const result=basic?('result' in basic?basic.result:{value:memory.ans}):
@@ -509,6 +536,8 @@ export class Calculator {
         ...(result.list||result.lists?{stats:{...stats,lists}}:{}),
         ...(result.matrices?{matrix:{...matrix,values:{...matrix.values,...result.matrices}}}:{}),
         ...(working.graph!==graph?{graph:working.graph}:{}),
+        ...(modes.cas==='OFF'&&!result.done&&stringValue===undefined&&this.store.state.cas.ans!==undefined?
+          {cas:{...this.store.state.cas,ans:undefined}}:{}),
         ...(stringValue!==undefined||result.done?{program:working.program}:(
           working.program!==this.store.state.program||working.program.stringAns!==undefined?{program:{...working.program,stringAns:undefined}}:{})),
       })
@@ -708,6 +737,7 @@ export class Calculator {
       if (row) {
         const entryExplicit = modes.entryExplicit || row.key === 'entry'
         this.store.patch({ modes: { ...modes, [row.key]: row.choices[screen.column], entryExplicit } })
+        if(row.key==='cas')this.resumeCas()
       } else if (screen.row === modeRows.length) this.store.patch({ screen: { kind: 'clock', ...clockDraft(modes.clock) } })
     }
   }
@@ -749,13 +779,15 @@ export class Calculator {
       else if (index === 1) this.memoryActions.backup()
       else if(index===2)this.memoryActions.restore()
       else if(index===3)this.memoryActions.importProgram?.()
-      else this.store.patch({screen:{kind:'programExport',selected:0}})
+      else if(index===4)this.store.patch({screen:{kind:'programExport',selected:0}})
+      else this.store.patch({screen:{kind:'about'}})
     } else if (screen.kind === 'reset') {
       if (index === 0) this.store.patch({ screen: { kind: 'mem', selected: 0 } })
       else {
         this.modifier = 'normal'
         const saved=archivedValues(this.store.state)
         this.store.reset()
+        this.resumeCas()
         if(saved.program.archived.length) {
           const fresh=this.store.state
           this.store.patch({memory:{...fresh.memory,variables:saved.memory.variables},

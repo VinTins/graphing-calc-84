@@ -13,6 +13,8 @@ export const modeRows = [
   { key: 'diagnostics', title: 'Stat diagnostics', choices: ['OFF', 'ON'] },
   { key: 'wizards', title: 'Stat wizards', choices: ['ON', 'OFF'] },
   { key: 'keepHistory', title: 'Keep history after CLEAR', choices: ['ON', 'OFF'] },
+  { key: 'cas', title: 'CAS', choices: ['OFF','ON'] },
+  { key: 'exactApprox', title: 'Exact/Approx', choices: ['AUTO','EXACT','APPROX'] },
 ] as const
 
 type ModeRow = typeof modeRows[number]
@@ -25,6 +27,7 @@ export const initialModes = (entry: Modes['entry'] = 'MATHPRINT'): Modes => ({
   entry, entryExplicit: false, notation: 'NORMAL', digits: 'FLOAT', angle: 'RADIAN',
   graph: 'FUNC', style: 'THICK', plot: 'SEQUENTIAL', complex: 'REAL',
   split: 'FULL', fraction: 'n/d', answer: 'AUTO', diagnostics: 'OFF', wizards: 'ON', keepHistory: 'ON',
+  cas:'OFF', exactApprox:'AUTO',
   clock: { shown: false, offset: 0, timeFormat: '12h', dateFormat: 'MDY' },
 })
 

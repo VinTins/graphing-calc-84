@@ -1,5 +1,6 @@
 import { graphSlice } from './graph-state'
-import { catalogItems,type CatalogOrigin } from './catalog'
+import { catalogFor,type CatalogOrigin } from './catalog'
+import { casSlice,isCasExpression } from './cas-state'
 import { clockLabels, type ClockDraft } from './clock'
 import { errorNames, type ErrorName } from './errors'
 import { matrixSlice } from './matrix-state'
@@ -25,6 +26,7 @@ export interface Calculation {
   result: string
   shown?: string
   stringValue?: string
+  casResult?:{box:string[];paste?:string}
 }
 
 export interface HomeState {
@@ -53,10 +55,11 @@ export type Screen =
   | { kind: 'matrix' }
   | { kind: 'solver' }
   | { kind:'program' }
+  | { kind:'about' }
   | { kind:'programExport';selected:number }
   | { kind:'programFileError';message:string;offset:number }
   | {kind:'drawPen';x:string;y:string;down:boolean}
-  | { kind:'catalog';selected:number;origin:CatalogOrigin;help?:{draft:string[];cursor:number} }
+  | { kind:'catalog';selected:number;origin:CatalogOrigin;cas?:true;help?:{draft:string[];cursor:number} }
   | { kind: 'mem' | 'reset'; selected: number }
   | { kind: 'error'; code: ErrorName; at: number; selected: number; fromGraph?: boolean; fromStats?: boolean; fromMatrix?: boolean; fromSolver?:boolean; fromProgram?:{name:string;line:number} }
   | { kind: 'menu'; group: MenuGroup; tab: number; selected: number; fromGraph?: boolean; fromStats?:boolean; fromProgram?:boolean }
@@ -84,9 +87,17 @@ const home: Slice<HomeState> = {
       const line = record(item)
       if (line.shown !== undefined && typeof line.shown !== 'string') throw new Error('Invalid display text.')
       if(line.stringValue!==undefined&&(typeof line.stringValue!=='string'||line.stringValue.length>stringLimit))throw new Error('Invalid string answer.')
+      const savedCas=line.casResult===undefined?undefined:record(line.casResult)
+      let casResult:Calculation['casResult']
+      if(savedCas) {
+        if(!Array.isArray(savedCas.box)||savedCas.box.length>8192||!savedCas.box.every(token=>typeof token==='string'&&token.length<=8192)||
+          !validStructures(savedCas.box)||savedCas.paste!==undefined&&!isCasExpression(savedCas.paste))throw new Error('Invalid saved CAS result.')
+        casResult={box:[...savedCas.box],...(typeof savedCas.paste==='string'?{paste:savedCas.paste}:{})}
+      }
       return { tokens: tokens(line.tokens), result: savedNumber(line.result),
         ...(typeof line.shown === 'string' ? { shown: line.shown } : {}),
         ...(typeof line.stringValue==='string'?{stringValue:line.stringValue}:{}),
+        ...(casResult?{casResult}:{}),
       }
     })
     if (typeof data.insert !== 'boolean') throw new Error('Invalid insert state.')
@@ -156,14 +167,15 @@ const screen: Slice<Screen> = {
   initial: () => ({ kind: 'home' }),
   read(value) {
     const data = record(value)
-    if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph' || data.kind === 'stats' || data.kind==='matrix'||data.kind==='solver'||data.kind==='program') return { kind: data.kind }
+    if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph' || data.kind === 'stats' || data.kind==='matrix'||data.kind==='solver'||data.kind==='program'||data.kind==='about') return { kind: data.kind }
     if(data.kind==='catalog'&&(data.origin==='home'||data.origin==='graph'||data.origin==='program')) {
       const help=data.help===undefined?undefined:record(data.help),draft=help?tokens(help.draft):undefined
-      return {kind:'catalog',selected:index(data.selected,catalogItems.length-1),origin:data.origin,
+      return {kind:'catalog',selected:index(data.selected,catalogFor(data.cas===true).length-1),origin:data.origin,
+        ...(data.cas===true?{cas:true}:{}),
         ...(help&&draft?{help:{draft,cursor:index(help.cursor,draft.length)}}:{})}
     }
     if (data.kind === 'mem' || data.kind === 'reset') {
-      return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 4 : 1) }
+      return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 5 : 1) }
     }
     if (data.kind === 'error' && errorNames.includes(data.code as ErrorName)) {
       const fromProgram=data.fromProgram===undefined?undefined:record(data.fromProgram)
@@ -241,7 +253,7 @@ function index(value: unknown, maximum: number): number {
   return value
 }
 
-const slices = { home, memory, modes, screen, graph: graphSlice, stats: statsSlice, matrix:matrixSlice,solver:solverSlice,program:programSlice }
+const slices = { home, memory, modes, screen, graph: graphSlice, stats: statsSlice, matrix:matrixSlice,solver:solverSlice,program:programSlice,cas:casSlice }
 
 export type CalculatorStore = StateStore<typeof slices>
 export const createCalculatorStore = (): CalculatorStore => new StateStore(slices)

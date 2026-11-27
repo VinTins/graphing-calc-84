@@ -6,6 +6,7 @@ import { baseLists } from './stats-state'
 import { colorCommands,drawCommands,drawStoreCommands,pointCommands,stringNames } from './program-commands'
 import { statsVariables,tableVariables,windowVariables,zoomVariables } from './system-labels'
 import { financeFunctions,tvmFunctions,tvmKeys } from './finance'
+import { casLabel,casTabs,casToken } from './cas-commands'
 
 export interface MenuItem {
   label: string
@@ -40,6 +41,7 @@ const log = template('logBASE(', 'mp:log', 'logBASE(')
 const fracTab = { title: 'FRAC', items: [fraction, mixed, toggle, mixedToggle] }
 
 export const menus = {
+  cas:Object.entries(casTabs).map(([title,names])=>({title,items:names.map(name=>token(casToken(name),casLabel(name)))})),
   finance:[
     {title:'FINANCE',items:names(tvmFunctions[3],tvmFunctions[1],tvmFunctions[2],tvmFunctions[0],tvmFunctions[4],
       ...financeFunctions.map(name=>name+'('),'Pmt_End','Pmt_Bgn')},
