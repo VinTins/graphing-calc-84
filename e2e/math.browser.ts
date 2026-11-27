@@ -73,8 +73,8 @@ test('uses MATH fractions, a piecewise template, and the error screen through th
 
 test('shows milestone notices for deferred keys and menu items', async ({ page }) => {
   await open(page)
-  await press(page, '1', 'add', 'graph')
-  await expect(page.getByRole('status').filter({ hasText: 'NOT YET AVAILABLE' })).toHaveText('NOT YET AVAILABLE – coming in M3')
+  await press(page, '1', 'add', 'vars')
+  await expect(page.getByRole('status').filter({ hasText: 'NOT YET AVAILABLE' })).toHaveText('NOT YET AVAILABLE – coming in M7')
   await expect(readout(page)).toHaveAttribute('data-input', '1+')
   await press(page, 'second', 'stat')
   await expect(page.getByRole('status').filter({ hasText: 'NOT YET AVAILABLE' })).toHaveText('NOT YET AVAILABLE – coming in M4')

@@ -5,7 +5,7 @@ type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
 
 const variable = /^[A-Zθ]$/u
 const digit = /^[0-9]$/u
-const reference = /^(?:Y[0-9]|L[1-6]|\[[A-J]\])$/u
+const reference = /^(?:[XY][1-6]T|Y[0-9]|r[1-6]|L[1-6]|\[[A-J]\])$/u
 
 export const isVariable = (token: string | undefined): token is Variable =>
   token !== undefined && variable.test(token)

@@ -11,19 +11,15 @@ function setup() {
 
 describe('deferred keys and menus', () => {
   it.each([
-    [['graph'], 3],
     [['stat'], 4],
     [['second', 'inverse'], 5],
     [['program'], 6],
     [['vars'], 7],
-    [['second', 'trace'], 3],
     [['second', 'y-equations'], 4],
     [['second', '1'], 4],
-    [['second', '7'], 3],
     [['second', 'multiply'], 5],
     [['second', '0'], 6],
     [['second', 'program'], 7],
-    [['alpha', 'graph'], 3],
     [['alpha', 'enter'], 5],
     [['second', 'alpha', 'enter'], 5],
   ] as const)('shows the milestone for %j and keeps the current calculation', (keys, milestone) => {
@@ -37,7 +33,6 @@ describe('deferred keys and menus', () => {
 
   it.each([
     [['math', 'alpha', 'program'], 'math', 5],
-    [['alpha', 'trace', '1'], 'yvar', 3],
     [['alpha', 'zoom', '1'], 'mtrx', 5],
   ] as const)('shows the milestone for deferred menu items with %j', (keys, group, milestone) => {
     const { store, notice, press } = setup()

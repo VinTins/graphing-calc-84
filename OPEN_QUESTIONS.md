@@ -24,6 +24,13 @@ The supplied key map and test expectations define the app. Use the [version 5.8.
 
 - **When should keys without a named milestone get a notice?** Use M7 for the remaining standalone APPS, LINK, and RCL keys. This is an assignment for the app’s roadmap. Program DRAW follows the program milestone, and the home-screen DRAW menu follows M7.
 
+## M3
+
+- **Which pixel dimensions do ZDecimal, ZSquare, and ZInteger use?** Use the app's visible plot area, including split-screen layouts. ZDecimal uses a 0.1-unit step and ZInteger uses a 1-unit step. The resulting bounds depend on the display dimensions. [Graphing window and pixel reference](https://education.ti.com/en/activities/ti-codes/84/10-minutes)
+- **What does ZoomStat do before lists and STAT PLOT exist?** The menu includes ZoomStat and shows ERR:INVALID DIM without active plot data. M4 connects the saved lists and STAT PLOT settings to the zoom calculation.
+- **How closely do graph calculations match the hardware?** Use the documented prompts and clean-room decimal numerical methods. The final digits and sampling near narrow peaks or discontinuities can differ from the hardware. Automated tests cover reference functions and the touch-key flows. Exact OS 5.8 behavior at numerical edge cases remains unverified. [CALC prompts](https://education.ti.com/en/customer-support/knowledge-base/ti-83-84-plus-family/product-usage/34516)
+- **What happens when TRACE reaches the edge?** Function graphs pan horizontally, and ENTER without a typed value centers the window on the current point. Use half the visible X range for each automatic pan. [Trace and quick zoom](https://education.ti.com/en/us/-/media/Files/Download%20Center/Guidebooks/graphing/84c/Guidebook/TI-84Plus_C_Guidebook_EN.pdf)
+
 ## M4
 
 - **Which precision reference should invNorm use?** The standard normal .975 quantile is about 1.95996398454 and displays as 1.959963985. The [published calculator example](https://education.ti.com/seniornspiredcurriculum/aus-nz/-/media/ti/files/aus-nz/downloads/pdf/tibookvol_3.pdf) shows 1.959963986, which is incorrect at the requested precision. Compare against high-precision reference values.

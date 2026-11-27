@@ -3,6 +3,8 @@ import type { CalculatorStore, HomeState, Screen } from './calculator-state'
 import { clockLabels, clockText, dateText } from './clock'
 import { errorHelp } from './errors'
 import { formatAnswer } from './format'
+import { GraphDisplay, graphStatus, HORIZONTAL_HOME_TOP } from './graph-display'
+import { GraphMath } from './graph-math'
 import { answerRows, expressionRows, type Box, type Caret } from './mathprint-layout'
 import { menuLabel, menus } from './menus'
 import { modeRows, selectedModeColumn, type Modes } from './modes'
@@ -28,6 +30,7 @@ type SystemScreen = Extract<Screen, { kind: 'mem' | 'reset' | 'error' }>
 
 export class Display {
   private readonly context: CanvasRenderingContext2D
+  private readonly graphDisplay: GraphDisplay
   private blink = true
   private widths = new Map<string, number>()
   private currentRows: { home: HomeState; entry: Modes['entry']; rows: Row[] } | undefined
@@ -41,6 +44,7 @@ export class Display {
     const context = canvas.getContext('2d')
     if (!context) throw new Error('A 2D canvas is required.')
     this.context = context
+    this.graphDisplay = new GraphDisplay(context,this.measure)
     window.addEventListener('resize', () => this.paint())
     window.setInterval(() => {
       this.blink = !this.blink
@@ -78,13 +82,20 @@ export class Display {
     }
     const ctx = this.context
     ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
-    const { home, screen, modes } = this.store.state
+    const { home, screen, modes, graph, memory } = this.store.state
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     this.syncReadout(home, screen, modes)
     if (screen.kind === 'off') return
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
+    const horizontal = modes.split === 'HORIZONTAL' && graph.view.panel === 'plot' && graph.plot
+    if (horizontal && (screen.kind === 'home' || screen.kind === 'graph')) {
+      this.graphDisplay.paintHorizontalHome(graph, modes, memory, screen.kind === 'graph')
+      this.paintHome(home, modes, HORIZONTAL_HOME_TOP + 1, screen.kind === 'home')
+      return
+    }
+    if (screen.kind === 'graph') { this.graphDisplay.paint(graph,modes,memory); return }
     if (screen.kind === 'menu') this.paintTabs(screen)
     else {
       ctx.font = 'bold 11px system-ui, sans-serif'
@@ -127,6 +138,7 @@ export class Display {
     } else if (screen.kind === 'clock') {
       status = 'SET CLOCK ' + clockLabels[screen.selected]
     }
+    if (screen.kind === 'graph') status = graphStatus(this.store.state.graph,modes)
     if (screen.kind === 'pieces') status = 'PIECEWISE ' + screen.count + ' pieces'
     else if (screen.kind === 'wizard') status = screen.name + ' ' +
       (probabilityFields[screen.name][screen.selected] ?? 'Paste')
@@ -144,7 +156,24 @@ export class Display {
       screen: screen.kind, input, answer: result, cursor: String(home.cursor), insert: String(home.insert),
       modifier: this.getModifier(), entry: modes.entry, angle: modes.angle, complex: modes.complex,
       history: modes.keepHistory, historySelection: selected ? status : '',
+      graphPanel: screen.kind === 'graph' ? this.store.state.graph.view.panel : '',
+      graphX: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.x,modes) : '',
+      graphY: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.y,modes) : '',
+      graphResult: screen.kind === 'graph' && this.store.state.graph.plot?.result ? formatAnswer(this.store.state.graph.plot.result.amount,modes) : '',
+      graphCell: screen.kind === 'graph' && this.store.state.graph.view.panel==='table' ? this.selectedGraphCell(modes) : '',
     })
+  }
+
+  private selectedGraphCell(modes: Modes): string {
+    const { graph,memory } = this.store.state
+    const engine = new GraphMath(graph,modes,memory)
+    const { row,column } = graph.view
+    const x = engine.tableInput(row)
+    if (!x) return ''
+    if (!column) return formatAnswer(x.toString(),modes)
+    const selected = engine.columns()[column-1]
+    if (!selected || (graph.table.dependent==='Ask' && !graph.table.revealed.includes(modes.graph+':'+row+':'+column))) return ''
+    try { return formatAnswer(engine.cell(selected,x).toString(),modes) } catch { return 'ERR' }
   }
 
   private homeRows(home: HomeState, modes: Modes): Row[] {
@@ -164,10 +193,10 @@ export class Display {
     return lines
   }
 
-  private paintHome(home: HomeState, modes: Modes): void {
+  private paintHome(home: HomeState, modes: Modes, contentTop = HEAD, showCursor = true): void {
     const rows = this.homeRows(home, modes)
     const heights = rows.map(({ box }) => Math.max(22, Math.ceil(box.above + box.below + 6)))
-    const capacity = HEIGHT - HEAD
+    const capacity = HEIGHT - contentTop
     const target = rows.findIndex(row => row.selected || row.box.caret)
     let end = rows.length
     let used = 0
@@ -187,9 +216,9 @@ export class Display {
     const ctx = this.context
     ctx.save()
     ctx.beginPath()
-    ctx.rect(PADDING - 4, HEAD, LINE_WIDTH + 8, HEIGHT - HEAD)
+    ctx.rect(PADDING - 4, contentTop, LINE_WIDTH + 8, capacity)
     ctx.clip()
-    let top = HEAD + 2
+    let top = contentTop + 2
     for (let index = start; index < end; index++) {
       const { box, right, selected } = rows[index]
       const base = top + box.above + 1
@@ -201,7 +230,7 @@ export class Display {
       }
       ctx.fillStyle = right ? palette.result : palette.text
       box.draw(ctx, x, base)
-      if (box.caret && this.blink) this.paintCursor(box.caret, x, base, home.insert)
+      if (box.caret && this.blink && showCursor) this.paintCursor(box.caret, x, base, home.insert)
       top += heights[index]
     }
     ctx.restore()

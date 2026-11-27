@@ -1,16 +1,11 @@
+import { initialGraph } from './graph-state'
+import { record, type RecordValue } from './state-values'
+export { record } from './state-values'
+
 import { initialModes } from './modes'
 import { isTemplate } from './templates'
 
-export const SCHEMA_VERSION = 4
-
-export type RecordValue = Record<string, unknown>
-
-export function record(value: unknown): RecordValue {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('Expected a saved state object.')
-  }
-  return value as RecordValue
-}
+export const SCHEMA_VERSION = 5
 
 export interface SavedState {
   schemaVersion: number
@@ -46,6 +41,9 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
       modes: { ...record(slices.modes), keepHistory: 'ON' },
       screen: nextScreen,
     } }
+  },
+  4(previous) {
+    return { schemaVersion: 5, slices: { ...record(previous.slices), graph: initialGraph() } }
   },
 }
 

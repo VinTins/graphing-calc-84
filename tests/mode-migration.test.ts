@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { initialGraph } from '../src/graph-state'
 import { Calculator } from '../src/calculator'
 import { createCalculatorStore } from '../src/calculator-state'
 import { migrateSavedState, SCHEMA_VERSION } from '../src/migrations'
@@ -26,6 +27,7 @@ describe('entry mode migrations', () => {
     expect(upgraded.schemaVersion).toBe(SCHEMA_VERSION)
     expect(upgraded.slices).toEqual({
       ...previous.slices,
+      graph: initialGraph(),
       modes: { ...previous.slices.modes, entry: 'MATHPRINT', entryExplicit: false },
     })
     expect(previous.slices.modes.entry).toBe('CLASSIC')

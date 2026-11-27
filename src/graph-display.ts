@@ -1,0 +1,425 @@
+import type Decimal from 'decimal.js'
+import type { MemoryState } from './calculator-state'
+import { formatAnswer } from './format'
+import { CalcError } from './errors'
+import { graphPrompt, plotTools } from './graph-controller'
+import { GraphMath, plotHeight, plotWidth, type Point } from './graph-math'
+import {
+  activeWindow, calcForMode, equationLabels, formatFields, graphColors, graphStyles, memoryZoomItems,
+  parameterName, rowForCurve, tableFields, windowFields, zoomItems, type GraphState,
+} from './graph-state'
+import { expressionRows } from './mathprint-layout'
+import { menuLabel } from './menus'
+import type { Modes } from './modes'
+import { angle, D } from './numbers'
+import { inputText } from './tokens'
+
+const background='#102729'
+const text='#e7f5eb'
+const muted='#a4c4b7'
+const highlight='#255250'
+const accent='#9ce6c7'
+const colors: Readonly<Record<string,string>> = {Gray:'#456365',Light:'#b5c8c3',Blue:'#72b9ff',Green:'#60dfad',White:'#edf4f1'}
+export const HORIZONTAL_HOME_TOP=161
+
+interface Frame { left:number; top:number; width:number; height:number }
+interface PlotCache {
+  equations: GraphState['equations']
+  windows: GraphState['windows']
+  format: GraphState['format']
+  modes: Modes
+  memory: MemoryState
+  width: number
+  points: Map<number,(Point|undefined)[]>
+  started: number
+}
+
+export function graphStatus(graph:GraphState,modes:Modes): string {
+  const {view,plot}=graph
+  if (view.panel==='plot'&&plot) {
+    return graphPrompt(plot,modes.graph) || (plot.result ? plot.result.label+' = '+formatAnswer(plot.result.amount,modes) :
+      plot.intent==='trace' ? 'TRACE' : 'GRAPH')
+  }
+  if (view.panel==='equations') {
+    return (equationLabels[modes.graph][view.row]??'Y=')+' '+inputText(graph.equations[modes.graph][view.row]?.tokens??[])
+  }
+  if (view.panel==='window') return 'WINDOW '+(windowFields[modes.graph][view.row]??'')
+  if (view.panel==='tableSetup') return 'TBLSET '+(tableFields[view.row]??'')
+  if (view.panel==='format') return 'FORMAT '+(formatFields[view.row]?.label??'')
+  if (view.panel==='zoom') return (view.column?'MEMORY ':'ZOOM ')+((view.column?memoryZoomItems:zoomItems)[view.row]??'')
+  if (view.panel==='calc') return 'CALCULATE '+(calcForMode[modes.graph][view.row]??'')
+  if (view.panel==='table') return 'TABLE'
+  if (view.panel==='tools') return 'F5 '+(plotTools[view.row]??'')
+  return view.panel==='styles'?'GRAPH STYLE':'ZOOM FACTORS'
+}
+
+export class GraphDisplay {
+  private cache?: PlotCache
+
+  constructor(private readonly ctx:CanvasRenderingContext2D, private readonly measure:(text:string,size:number)=>number) {}
+
+  paint(graph:GraphState,modes:Modes,memory:MemoryState): void {
+    const panel=graph.view.panel
+    if (panel==='plot') this.plot(graph,modes,memory)
+    else if (panel==='table'&&modes.split==='GRAPH-TABLE') this.plot(graph,modes,memory,'table')
+    else {
+      const titles={equations:'Y=   '+modes.graph,window:'WINDOW',zoom:'ZOOM   MEMORY',
+        format:'FORMAT',tableSetup:'TBLSET',table:'TABLE',calc:'CALCULATE',factors:'ZOOM FACTORS',styles:'GRAPH STYLE',tools:'GRAPH TOOLS'}
+      this.header(titles[panel],panel==='zoom'?(graph.view.column?'MEMORY':'ZOOM'):undefined)
+      if (panel==='equations') this.equations(graph,modes)
+      else if (panel==='zoom') this.menu(graph.view.row,graph.view.column?memoryZoomItems:zoomItems)
+      else if (panel==='calc') this.menu(graph.view.row,calcForMode[modes.graph])
+      else if (panel==='tools') this.menu(graph.view.row,plotTools)
+      else if (panel==='format') this.format(graph,modes)
+      else if (panel==='table') this.table(graph,modes,memory,{left:12,top:43,width:296,height:188})
+      else this.form(graph,modes,panel)
+    }
+  }
+
+  paintHorizontalHome(graph:GraphState,modes:Modes,memory:MemoryState,topActive:boolean): void {
+    this.plot(graph,modes,memory,topActive?'graph':'home')
+    this.label('HOME',15,HORIZONTAL_HOME_TOP-3,{size:10,color:topActive?muted:accent,bold:true})
+    this.ctx.fillStyle='#305052'
+    this.ctx.fillRect(15,HORIZONTAL_HOME_TOP,290,1)
+  }
+
+  private label(value:string,x:number,y:number,style: {color?:string;size?:number;bold?:boolean;right?:boolean;max?:number} = {}): void {
+    const ctx=this.ctx
+    ctx.font=(style.bold?'bold ':'')+(style.size??14)+'px monospace'
+    ctx.fillStyle=style.color??text
+    ctx.textAlign=style.right?'right':'left'
+    if (style.max!==undefined) ctx.fillText(value,x,y,style.max)
+    else ctx.fillText(value,x,y)
+    ctx.textAlign='left'
+  }
+
+  private header(title:string, tab?:string): void {
+    this.label(title,15,21,{size:12,bold:true,color:muted})
+    if (tab) this.label(tab,305,21,{size:11,right:true,color:accent,bold:true})
+    this.ctx.fillStyle='#305052'
+    this.ctx.fillRect(15,31,290,1)
+  }
+
+  private row(y:number,label:string,selected:boolean,right?:string): void {
+    if (selected) { this.ctx.fillStyle=highlight; this.ctx.fillRect(11,y-16,298,20) }
+    this.label(label,15,y,{size:15})
+    if (right) this.label(right,303,y,{color:accent,size:14,right:true,max:178})
+  }
+
+  private menu(row:number,options:readonly string[]): void {
+    const start=Math.max(0,row-8)
+    options.slice(start,start+9).forEach((name,index)=>this.row(52+index*21,menuLabel(index+start)+':'+name,row===index+start))
+    if (options.length>start+9) this.label('↓',304,231,{size:12,right:true,color:muted})
+  }
+
+  private equations(graph:GraphState,modes:Modes): void {
+    const {view}=graph
+    const names=equationLabels[modes.graph]
+    const equations=graph.equations[modes.graph]
+    const start=Math.max(0,view.row-5)
+    let top=39
+    for (let index=start;index<equations.length && top<=224;index++) {
+      const equation=equations[index]
+      const selected=view.row===index
+      const style=graphStyles[equation.style]
+      const box=expressionRows(equation.tokens,selected&&view.column===2?view.cursor:undefined,this.measure,213,modes.entry==='MATHPRINT',14)
+      const active=box.find(item=>item.caret)??box[0]
+      const height=Math.max(22,Math.ceil(active.above+active.below+6))
+      const y=top+active.above+1
+      if (selected) {
+        this.ctx.fillStyle=highlight
+        const left=view.column===0?11 : view.column===1?31:91
+        const width=view.column===0?18:view.column===1?55:218
+        this.ctx.fillRect(left,top,width,height-1)
+      }
+      const brush=graphColors[equation.color]
+      this.label(style.startsWith('dot')?'·':style.startsWith('shade')?'▧':style==='thick'?'━':'─',14,y,{color:brush,bold:true})
+      this.label(names[index]+(equation.enabled?'=':':'),33,y,{color:equation.enabled?accent:muted,size:13,max:55,bold:true})
+      this.ctx.save()
+      this.ctx.beginPath()
+      this.ctx.rect(91,top,214,240-top)
+      this.ctx.clip()
+      this.ctx.fillStyle=text
+      const x=94-(active.caret?Math.max(0,active.caret.x+10-210):0)
+      active.draw(this.ctx,x,y)
+      if (active.caret) {
+        this.ctx.fillStyle=accent
+        this.ctx.globalAlpha=.7
+        this.ctx.fillRect(x+active.caret.x,y+active.caret.y-active.caret.size*.78,active.caret.size*.56,active.caret.size)
+      }
+      this.ctx.restore()
+      top+=height
+    }
+    if (top>224 || start>0) this.label('↕',307,228,{right:true,color:muted,size:11})
+  }
+
+  private form(graph:GraphState,modes:Modes,panel:'window'|'factors'|'tableSetup'|'styles'): void {
+    const {view}=graph
+    const window=activeWindow(graph,modes)
+    const style=graph.equations[modes.graph][view.row]
+    const specs=panel==='window'?windowFields[modes.graph].map(key=>[key,formatAnswer(window[key],modes)]):
+      panel==='factors'?[['XFact',graph.factors[0]],['YFact',graph.factors[1]]]:
+      panel==='styles'?[['Style',graphStyles[style?.style??0]],['Color',String((style?.color??0)+1)]]:
+      tableFields.map((key,i)=>[key,i===0?formatAnswer(graph.table.start,modes):
+        i===1?formatAnswer(graph.table.step,modes):i===2?graph.table.independent:graph.table.dependent])
+    const selected=panel==='styles'?view.column:view.row
+    const start=Math.max(0,selected-8)
+    specs.slice(start,start+9).forEach(([name,value],index)=>{
+      const current=index+start===selected
+      const y=53+index*21
+      if (panel==='tableSetup'&&index+start>=2) {
+        this.row(y,name,current)
+        for (const [column,option] of ['Auto','Ask'].entries()) {
+          const x=173+column*68
+          if (current&&view.column===column) {
+            this.ctx.strokeStyle=muted
+            this.ctx.strokeRect(x-4,y-13,49,17)
+          }
+          this.label(option,x,y,{color:option===value?accent:muted})
+        }
+      } else this.row(y,name,current,current&&view.draft?inputText(view.draft):value)
+    })
+    if (panel==='styles') {
+      this.ctx.fillStyle=graphColors[style?.color??0]
+      this.ctx.fillRect(222,98,82,4)
+    }
+  }
+
+  private format(graph:GraphState,modes:Modes): void {
+    const spec=graph.view
+    const fields=modes.graph==='SEQ'?formatFields:formatFields.slice(0,-1)
+    const start=Math.max(0,spec.row-4)
+    fields.slice(start,start+5).forEach((field,index)=>{
+      const y=48+index*38
+      this.label(field.label,15,y,{size:11,color:muted,bold:true})
+      let x=15
+      field.values.forEach((value,column)=>{
+        const width=this.measure(value,12)
+        if (spec.row===start+index&&spec.column===column) {
+          this.ctx.fillStyle=highlight
+          this.ctx.fillRect(x-3,y+1,width+6,17)
+        }
+        this.label(value,x,y+14,{size:12,color:graph.format[field.key]===value?accent:text})
+        x+=width+11
+      })
+    })
+  }
+
+  private sample(graph:GraphState,modes:Modes,memory:MemoryState,width:number): {points:Map<number,(Point|undefined)[]>;started:number} {
+    const cached=this.cache
+    if (cached?.equations===graph.equations&&cached.windows===graph.windows&&cached.format===graph.format&&
+        cached.modes===modes&&cached.memory===memory&&cached.width===width) return cached
+    const engine=new GraphMath(graph,modes,memory)
+    const points=new Map(engine.curves().map(curve=>[curve,engine.sample(curve,width)]))
+    this.cache={equations:graph.equations,windows:graph.windows,format:graph.format,modes,memory,width,points,started:Date.now()}
+    return this.cache
+  }
+
+  private table(graph:GraphState,modes:Modes,memory:MemoryState,area:Frame,layout:'full'|'focused'|'follows'='full'): void {
+    const engine=new GraphMath(graph,modes,memory)
+    const all=engine.columns()
+    const {view,table}=graph
+    const column=Math.min(view.column,all.length)
+    const count=layout==='full'?3:1
+    const offset=Math.max(0,column-count)
+    const columns=all.slice(offset,offset+count)
+    const cellWidth=area.width/Math.max(2,columns.length+1)
+    const rowCount=Math.floor((area.height-18)/19)
+    const follows=layout==='follows'
+    const start=follows?Math.floor(new D(graph.plot?.parameter??table.start).minus(table.start).div(table.step).toNumber())-2:
+      (view.row<0?view.row:Math.max(0,view.row-rowCount+1))
+    const labels=[parameterName[modes.graph],...columns.map(col=>col.name)]
+    for (let i=0;i<labels.length;i++) this.label(labels[i],area.left+i*cellWidth+5,area.top+11,{size:11,color:accent,bold:true,max:cellWidth-6})
+    this.ctx.fillStyle='#305052'
+    this.ctx.fillRect(area.left,area.top+15,area.width,1)
+    for (let i=0;i<rowCount;i++) {
+      const row=start+i
+      const value=engine.tableInput(row)
+      const values=[value?.toString()??'']
+      for (const [index,col] of columns.entries()) {
+        if (!value || (table.dependent==='Ask'&&!table.revealed.includes(modes.graph+':'+row+':'+(offset+index+1)))) {
+          values.push('')
+          continue
+        }
+        try {values.push(engine.cell(col,value).toString())}
+        catch (error) {
+          if (error instanceof CalcError || error instanceof RangeError) values.push('ERR')
+          else throw error
+        }
+      }
+      for (let n=0;n<values.length;n++) {
+        const current=n===0?0:offset+n
+        const x=area.left+n*cellWidth
+        const y=area.top+31+i*19
+        const selected=!follows&&row===view.row&&column===current
+        if (selected) {this.ctx.fillStyle=highlight;this.ctx.fillRect(x,y-14,cellWidth,17)}
+        const value=values[n]
+        const label=selected&&view.draft?inputText(view.draft):value==='ERR'?value:value?formatAnswer(value,modes):''
+        this.label(label,x+5,y,{size:layout==='full'?13:10,max:cellWidth-7})
+      }
+    }
+  }
+
+  private plot(graph:GraphState,modes:Modes,memory:MemoryState,focus:'graph'|'table'|'home'='graph'): void {
+    const {format}=graph
+    const plot=focus==='table'?null:graph.plot
+    const title=focus==='table'?'TABLE':plot?.intent==='trace'?'TRACE':plot?.operation?'CALC':'GRAPH'
+    this.header(title,modes.graph)
+    const split=modes.split==='GRAPH-TABLE'
+    const horizontal=modes.split==='HORIZONTAL'
+    const frame={left:15,top:45,width:plotWidth(modes),height:plotHeight(modes)}
+    const w=activeWindow(graph,modes)
+    const ctx=this.ctx
+    const xi=new D(w.Xmin), xa=new D(w.Xmax), yi=new D(w.Ymin), ya=new D(w.Ymax)
+    const dx=xa.minus(xi),dy=ya.minus(yi)
+    if (dx.lte(0)||dy.lte(0)) return
+    const px=(x:Decimal)=>frame.left+clip(x.minus(xi).div(dx).toNumber())*frame.width
+    const py=(y:Decimal)=>frame.top+clip(ya.minus(y).div(dy).toNumber())*frame.height
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(frame.left,frame.top,frame.width,frame.height)
+    ctx.clip()
+    ctx.fillStyle=format.background==='Light'?'#b6c5bd':format.background==='Dark'?'#102124':background
+    ctx.fillRect(frame.left,frame.top,frame.width,frame.height)
+    const xx=ticks(xi,xa,new D(w.Xscl))
+    const yy=ticks(yi,ya,new D(w.Yscl))
+    ctx.strokeStyle=colors[format.gridColor]
+    ctx.fillStyle=ctx.strokeStyle
+    if (format.grid==='GridLine') {
+      for (const value of xx) this.line(px(value),frame.top,px(value),frame.top+frame.height)
+      for (const value of yy) this.line(frame.left,py(value),frame.left+frame.width,py(value))
+    } else if (format.grid==='GridDot') {
+      for (const x of xx) for (const y of yy) ctx.fillRect(px(x),py(y),1,1)
+    }
+    if (format.axes!=='AxesOff') {
+      ctx.strokeStyle=format.background==='Light'&&format.axes==='Light'?'#273837':colors[format.axes]
+      const x=px(new D(0)), y=py(new D(0))
+      this.line(frame.left,y,frame.left+frame.width,y)
+      this.line(x,frame.top,x,frame.top+frame.height)
+      for (const point of xx) this.line(px(point),y-2,px(point),y+2)
+      for (const point of yy) this.line(x-2,py(point),x+2,py(point))
+      if (format.labels==='LabelOn') {
+        this.label('x',frame.left+frame.width-9,Math.max(frame.top+10,Math.min(y-4,frame.top+frame.height-5)),{size:9,color:'#456365'})
+        this.label('y',Math.max(frame.left+2,Math.min(x+5,frame.left+frame.width-8)),frame.top+9,{size:9,color:'#456365'})
+      }
+    }
+    if (modes.graph==='SEQ'&&format.sequence==='Web') {
+      ctx.strokeStyle='#466465'
+      const low=D.min(xi,yi), high=D.max(xa,ya)
+      this.line(px(low),py(low),px(high),py(high))
+    }
+
+    const {points, started}=this.sample(graph,modes,memory,frame.width)
+    let animated=0
+    for (const [curve,series] of points) {
+      const equation=graph.equations[modes.graph][rowForCurve(modes.graph,curve)]
+      const style=graphStyles[equation.style===0 ? (modes.style==='THICK'?1:modes.style==='DOT-THICK'?7:modes.style==='DOT-THIN'?6:0) : equation.style]
+      const colored=graphColors[equation.color]
+      const drawing=style==='animate'||style==='path'
+      const index=drawing?animated++:0
+      const wait=modes.plot==='SEQUENTIAL'?index*800:0
+      const progress=Math.min(1,Math.max(0,(Date.now()-started+200-wait)/800))
+      const cutoff=drawing?Math.ceil(series.length*progress):series.length
+      ctx.strokeStyle=colored
+      ctx.fillStyle=colored
+      ctx.lineWidth=style==='thick'||style==='dot-thick'?2:1
+      const integral=plot?.curve===curve?plot.result?.integral:undefined
+      if (style==='shade↑'||style==='shade↓'||integral) {
+        const left=integral?D.min(...integral):xi
+        const right=integral?D.max(...integral):xa
+        const edge=integral?py(new D(0)):style==='shade↑'?frame.top:frame.top+frame.height
+        const portion=series.filter((point):point is Point=>point!==undefined&&point.x.gte(left)&&point.x.lte(right))
+        if (portion.length>1) {
+          ctx.beginPath()
+          ctx.moveTo(px(portion[0].x),edge)
+          for (const point of portion) ctx.lineTo(px(point.x),py(point.y))
+          ctx.lineTo(px(portion.at(-1)!.x),edge)
+          ctx.closePath()
+          ctx.globalAlpha=.24
+          ctx.fill()
+          ctx.globalAlpha=1
+        }
+      }
+      let prior:Point|undefined
+      ctx.beginPath()
+      for (const point of series.slice(0,cutoff)) {
+        if (!point) {prior=undefined;continue}
+        const x=px(point.x),y=py(point.y)
+        const jumped=prior && format.asymptotes==='On' && prior.y.isNeg()!==point.y.isNeg() && point.y.minus(prior.y).abs().gt(dy.times(2))
+        if (style==='dot'||style==='dot-thick'||(modes.graph==='SEQ'&&format.sequence==='Time')) {
+          const size=style==='dot-thick'?3:2
+          ctx.fillRect(x-size/2,y-size/2,size,size)
+        } else if (!prior||jumped) ctx.moveTo(x,y)
+        else {
+          if (modes.graph==='SEQ'&&format.sequence==='Web') ctx.lineTo(px(point.x),py(prior.y))
+          ctx.lineTo(x,y)
+        }
+        prior=point
+      }
+      ctx.stroke()
+      if (style==='path'&&prior) ctx.fillRect(px(prior.x)-2,py(prior.y)-2,4,4)
+    }
+    if (plot?.visible) {
+      const x=px(new D(plot.x)),y=py(new D(plot.y))
+      ctx.strokeStyle='#efad61'
+      ctx.lineWidth=1
+      if (plot.anchor) {
+        const ax=px(new D(plot.anchor[0])), ay=py(new D(plot.anchor[1]))
+        ctx.strokeRect(Math.min(x,ax),Math.min(y,ay),Math.abs(x-ax),Math.abs(y-ay))
+      }
+      for (const value of plot.bounds) {
+        ctx.setLineDash([3,3])
+        this.line(px(new D(value)),frame.top,px(new D(value)),frame.top+frame.height)
+        ctx.setLineDash([])
+      }
+      this.line(x-5,y,x+5,y)
+      this.line(x,y-5,x,y+5)
+    }
+    ctx.restore()
+    ctx.strokeStyle=colors[format.border]
+    ctx.lineWidth=1
+    ctx.strokeRect(frame.left,frame.top,frame.width,frame.height)
+
+    if (split) this.table(graph,modes,memory,{left:167,top:43,width:138,height:177},focus==='table'?'focused':'follows')
+
+    if (!plot) return
+    const prompt=graphPrompt(plot,modes.graph)
+    if (format.expressions==='ExprOn'&&plot.visible&&points.size) {
+      const name=new GraphMath(graph,modes,memory).label(plot.curve)
+      const equation=graph.equations[modes.graph][rowForCurve(modes.graph,plot.curve)]
+      this.label(name+'='+inputText(equation?.tokens??[]),18,42,{size:10,color:accent,max:split?142:290})
+    }
+    const footer=plot.result?plot.result.label+'='+formatAnswer(plot.result.amount,modes):
+      prompt+(graph.view.draft?' '+inputText(graph.view.draft):'')
+    const coords=plot.visible&&format.coordVisible==='CoordOn'?this.coordinates(plot.x,plot.y,plot.parameter,graph,modes):''
+    this.label(footer||coords,15,horizontal?137:225,{size:11,color:accent,max:290})
+    if (footer&&coords) this.label(coords,15,horizontal?148:237,{size:10,color:muted,max:290})
+  }
+
+  private line(x1:number,y1:number,x2:number,y2:number): void {
+    const ctx=this.ctx
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()
+  }
+
+  private coordinates(x:string,y:string,p:string,graph:GraphState,modes:Modes): string {
+    const pretty=(value:string)=>formatAnswer(value,modes)
+    if (graph.format.coordinates==='PolarGC') {
+      return 'r='+pretty(D.hypot(x,y).toString())+'  θ='+pretty(angle(D.atan2(y,x),modes).toString())
+    }
+    const parameter=modes.graph==='FUNC'?'':parameterName[modes.graph]+'='+pretty(p)+'  '
+    return parameter+'X='+pretty(x)+'  Y='+pretty(y)
+  }
+}
+
+function clip(x:number):number {return Number.isFinite(x)?Math.max(-50,Math.min(51,x)):0}
+
+function ticks(min:Decimal,max:Decimal,step:Decimal): Decimal[] {
+  if (step.lte(0)) return []
+  const first=min.div(step).ceil().times(step)
+  const count=max.minus(first).div(step).floor().plus(1)
+  if (count.lt(1)) return []
+  const skip=D.max(1,count.div(96).ceil())
+  const size=count.div(skip).ceil().toNumber()
+  if (!Number.isSafeInteger(size)) return []
+  return Array.from({length:size},(_,index)=>first.plus(step.times(skip).times(index)))
+}

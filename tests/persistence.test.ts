@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { openDB } from 'idb'
 import { describe, expect, it, vi } from 'vitest'
+import { initialGraph } from '../src/graph-state'
 import { Calculator } from '../src/calculator'
 import { createCalculatorStore } from '../src/calculator-state'
 import { openPersistence, SAVE_DELAY } from '../src/persistence'
@@ -167,7 +168,7 @@ describe('whole-store saves', () => {
     const disk = await openPersistence(store, { name })
     expect(store.snapshot()).toEqual({
       schemaVersion: SCHEMA_VERSION,
-      slices: { ...previous.slices, home: { ...previous.slices.home, hiddenBefore: 0 }, modes: initialModes() },
+      slices: { ...previous.slices, graph: initialGraph(), home: { ...previous.slices.home, hiddenBefore: 0 }, modes: initialModes() },
     })
     store.patch({ modes: { ...store.state.modes, angle: 'DEGREE', entry: 'MATHPRINT', complex: 'a+bi' } })
     expect(await disk.flush()).toBe(true)

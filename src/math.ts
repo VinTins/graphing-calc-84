@@ -32,7 +32,8 @@ export interface Evaluation {
 
 interface PositionedToken { token: string; position: number }
 interface Part { tokens: PositionedToken[]; end: number }
-interface Context { modes: Modes; random: RandomState; allowComplex: boolean }
+export type GraphReference = (name: string, input: typeof zero) => Value | undefined
+interface Context { modes: Modes; random: RandomState; allowComplex: boolean; reference?: GraphReference }
 const comparators = new Set(['=', '≠', '>', '≥', '<', '≤'])
 const numericCalls = new Set(['fMin', 'fMax', 'nDeriv', 'fnInt', 'Σ', 'sum'])
 const productOps = new Set(['×', '÷', 'fractionBar', 'mixedBar'])
@@ -315,6 +316,9 @@ class Parser {
     const { token, position } = this.take()
     if (isDigit(token) || token === '.') return this.number(token, position)
     if (token === 'Ans') return decode(this.memory.ans)
+    if (isReference(token) || (token !== 'n' && sequenceVariables.has(token) && this.context.reference)) {
+      return this.graphValue(token, position)
+    }
     if (isVariable(token) || sequenceVariables.has(token)) {
       const stored = this.memory.variables[token]
       return this.locals[token] ?? (stored === undefined ? real(0) : decode(stored))
@@ -333,7 +337,6 @@ class Parser {
       if (!parts.some(field => field.tokens.length) || parts.length > 999) throw new CalcError('INVALID DIM', position)
       return parts.map(field => scalar(this.readPart(field), field.end))
     }
-    if (isReference(token)) throw new CalcError('UNDEFINED', position)
     if (token === 'rand') {
       if (!this.at('(')) return callFunction('rand', [], this.modes, this.context.random, position)
       this.take()
@@ -354,6 +357,22 @@ class Parser {
     }
     if (token.endsWith('(')) return this.call(token.slice(0, -1), this.fields(')', ',', true), position)
     throw new CalcError('SYNTAX', position)
+  }
+
+  private graphValue(name: string, at: number): Value {
+    if (!this.context.reference) throw new CalcError('UNDEFINED', at)
+    const independent = name.endsWith('T') ? 'T' : name.startsWith('r') ? 'θ' : sequenceVariables.has(name) ? 'n' : 'X'
+    const stored = this.memory.variables[independent]
+    let input = asReal(this.locals[independent] ?? (stored === undefined ? real(0) : decode(stored)), at)
+    if (this.at('(')) {
+      this.take()
+      const args = this.fields(')', ',', true)
+      argumentCount(args, at, 1)
+      input = asReal(this.readPart(args[0]), at)
+    }
+    const value = this.context.reference(name, input)
+    if (value === undefined) throw new CalcError('UNDEFINED', at)
+    return this.check(value, at)
   }
 
   private mixed(whole: Value, top: Value, bottom: Value, at: number): Scalar {
@@ -453,11 +472,12 @@ export function evaluate(
   tokens: readonly string[],
   memory: MathMemory = { ans: '0', variables: {} },
   modes = initialModes('CLASSIC'),
+  reference?: GraphReference,
 ): Evaluation {
   const positioned = tokens.flatMap((token, position) => token === ' ' ? [] : [{ token, position }])
   const explicitComplex = tokens.some(token =>
     token === 'i' || (token === 'Ans' ? memory.ans : memory.variables[token])?.includes(';'))
   const random = new RandomState(memory.seed)
-  const context = { modes, random, allowComplex: modes.complex !== 'REAL' || explicitComplex }
+  const context = { modes, random, reference, allowComplex: modes.complex !== 'REAL' || explicitComplex }
   return new Parser({ tokens: positioned, end: tokens.length }, memory, context).evaluate()
 }

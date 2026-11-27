@@ -4,6 +4,8 @@ import { changeClock, clockDraft, clockLabels, storeClock } from './clock'
 import { CalcError } from './errors'
 import { formatAnswer } from './format'
 import { keys } from './keys'
+import { GraphController } from './graph-controller'
+import { GraphMath } from './graph-math'
 import { evaluate } from './math'
 import { menus, menuIndex, type MenuGroup } from './menus'
 import { modeRowCount, modeRows, selectedModeColumn } from './modes'
@@ -34,7 +36,7 @@ const mainTokens: Readonly<Record<string, string>> = {
 const secondTokens: Readonly<Record<string, string>> = {
   square: '√(', power: 'π', comma: 'EE', open: '{', close: '}', divide: 'e',
   negate: 'Ans', decimal: 'i', sin: 'asin(', cos: 'acos(', tan: 'atan(',
-  log: '10^(', ln: 'exp(',
+  log: '10^(', ln: 'exp(', '7':'u', '8':'v', '9':'w',
 }
 const joinsAns = new Set([
   '+', '-', '×', '÷', '^', '²', '³', '⁻¹', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar',
@@ -48,13 +50,14 @@ const graphVariables = { FUNC: 'X', PAR: 'T', POL: 'θ', SEQ: 'n' }
 
 export class Calculator {
   modifier: Modifier = 'normal'
+  private readonly graph: GraphController
 
   constructor(
     readonly store: CalculatorStore,
     private readonly memoryActions: MemoryActions,
     private readonly redraw: () => void,
     private readonly notice: (message: string) => void = () => undefined,
-  ) {}
+  ) { this.graph = new GraphController(store,(id,modifier)=>this.graphKey(id,modifier),notice) }
 
   clearModifier(): void {
     this.modifier = 'normal'
@@ -80,7 +83,10 @@ export class Calculator {
       else if (modifier === 'second' && id === 'on') this.store.patch({ screen: { kind: 'off' } })
       else if (modifier === 'second' && id === 'mode') this.quit(screen)
       else if (modifier === 'normal' && id === 'mode') this.openMode(1)
-      else if (screen.kind === 'home') this.pressHome(id, modifier)
+      else if (this.graph.shortcut(id, modifier, screen)) { /* The graph controller handled the shortcut. */ }
+      else if (screen.kind === 'graph') {
+        if (!this.graph.acceptsMenu() || !this.graphMenu(id, modifier)) this.graph.press(id, modifier)
+      } else if (screen.kind === 'home') this.pressHome(id, modifier)
       else if (screen.kind === 'mode') this.pressMode(screen, id)
       else if (screen.kind === 'clock') this.pressClock(screen, id)
       else if (screen.kind === 'menu') this.pressMathMenu(screen, id, modifier)
@@ -111,7 +117,7 @@ export class Calculator {
     if (modifier === 'alpha' || modifier === 'lock') {
       const shortcut = shortcutKeys[id]
       if (shortcut) {
-        if (shortcut !== 'mtrx' || this.mathPrint) this.openMenu(shortcut)
+        if (shortcut !== 'mtrx' || this.mathPrint) this.openMenu(this.currentYvars(shortcut))
         else this.notice('MTRX shortcut requires MathPrint.')
         return
       }
@@ -231,7 +237,7 @@ export class Calculator {
     if (!input) return
     const entries = [...home.entries, [...input]].slice(-HISTORY_LIMIT)
     try {
-      const result = evaluate(input, memory, modes)
+      const result = evaluate(input, memory, modes, new GraphMath(this.store.state.graph,modes,memory).reference)
       const variables = result.target ? { ...memory.variables, [result.target]: result.value } : memory.variables
       const shown = formatAnswer(result.value, modes, result.presentation)
       const seed = result.seed ?? memory.seed
@@ -257,15 +263,51 @@ export class Calculator {
     }
   }
 
-  private openMenu(group: MenuGroup): void {
-    this.store.patch({ screen: { kind: 'menu', group, tab: 0, selected: 0 } })
+  private currentYvars(group: MenuGroup): MenuGroup {
+    if (group !== 'yvar') return group
+    return ({FUNC:'yvar',PAR:'ypar',POL:'ypolar',SEQ:'ysequence'} as const)[this.store.state.modes.graph]
+  }
+
+  private graphMenu(id: string, modifier: Modifier): boolean {
+    const group = modifier === 'normal' && id === 'math' ? 'math' :
+      modifier === 'second' && id === 'math' ? 'test' : modifier === 'second' && id === 'apps' ? 'angle' :
+      modifier === 'alpha' || modifier === 'lock' ? shortcutKeys[id] : undefined
+    if (!group) return false
+    if (group === 'mtrx' && !this.mathPrint) this.notice('MTRX shortcut requires MathPrint.')
+    else this.openMenu(this.currentYvars(group), true)
+    return true
+  }
+
+  private graphKey(id: string, modifier: Modifier): { token?: string; template?: Template; prefix?: string[] } {
+    if (modifier === 'second') {
+      if (this.mathPrint && id === 'square') return { template:'mp:sqrt' }
+      if (this.mathPrint && (id === 'log' || id === 'ln')) {
+        return { template:'mp:pow', prefix:id==='log'?['1','0']:['e'] }
+      }
+      return { token:secondTokens[id] }
+    }
+    if (modifier === 'alpha' || modifier === 'lock') {
+      const alpha=keys.get(id)?.alpha
+      const token=alpha==='space'?' ':alpha
+      if (isToken(token)) return { token }
+      if (modifier === 'alpha') return {}
+    }
+    if (id==='variable') return { token:graphVariables[this.store.state.modes.graph] }
+    if (this.mathPrint && id==='power') return { template:'mp:pow' }
+    return { token:isDigit(id)?id:mainTokens[id] }
+  }
+
+  private openMenu(group: MenuGroup, fromGraph = false): void {
+    this.store.patch({ screen: { kind: 'menu', group, tab: 0, selected: 0, ...(fromGraph ? { fromGraph:true } : {}) } })
   }
 
   private pressMathMenu(screen: Extract<Screen, { kind: 'menu' }>, id: string, modifier: Modifier): void {
     const tabs = menus[screen.group]
     const items = tabs[screen.tab].items
-    if (id === 'clear') this.quit(screen)
-    else if (id === 'right' || id === 'left') {
+    if (id === 'clear') {
+      if (screen.fromGraph) this.store.patch({screen:{kind:'graph'}})
+      else this.quit(screen)
+    } else if (id === 'right' || id === 'left') {
       const next = (screen.tab + (id === 'right' ? 1 : -1) + tabs.length) % tabs.length
       this.store.patch({ screen: { ...screen, tab: next, selected: 0 } })
     } else if (id === 'up' || id === 'down') {
@@ -282,6 +324,11 @@ export class Calculator {
         return
       }
       if (!item?.token) return
+      if (screen.fromGraph) {
+        this.store.patch({screen:{kind:'graph'}})
+        this.graph.insert({token:item.token,template:this.mathPrint?item.template:undefined})
+        return
+      }
       const sample = sampler(item.token)
       if (sample && this.store.state.modes.wizards === 'ON') {
         this.store.patch({ screen: { kind: 'wizard', ...newWizard(sample) } })
@@ -414,6 +461,7 @@ export class Calculator {
         this.memoryActions.reset()
       }
     } else if (screen.kind === 'error' && index === 1) {
+      if (screen.fromGraph) {this.store.patch({screen:{kind:'graph'}}); return}
       const home = this.store.state.home
       this.store.patch({
         home: { ...home, cursor: Math.min(screen.at, home.input.length), insert: false },

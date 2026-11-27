@@ -1,3 +1,4 @@
+import { graphSlice } from './graph-state'
 import { clockLabels, type ClockDraft } from './clock'
 import { errorNames, type ErrorName } from './errors'
 import { presentationStyles, type Presentation } from './format'
@@ -40,9 +41,10 @@ export interface MemoryState {
 export type Screen =
   | { kind: 'home' }
   | { kind: 'off' }
+  | { kind: 'graph' }
   | { kind: 'mem' | 'reset'; selected: number }
-  | { kind: 'error'; code: ErrorName; at: number; selected: number }
-  | { kind: 'menu'; group: MenuGroup; tab: number; selected: number }
+  | { kind: 'error'; code: ErrorName; at: number; selected: number; fromGraph?: boolean }
+  | { kind: 'menu'; group: MenuGroup; tab: number; selected: number; fromGraph?: boolean }
   | { kind: 'mode'; row: number; column: number }
   | ({ kind: 'clock' } & ClockDraft)
   | { kind: 'pieces'; count: number }
@@ -137,7 +139,7 @@ const screen: Slice<Screen> = {
   initial: () => ({ kind: 'home' }),
   read(value) {
     const data = record(value)
-    if (data.kind === 'home' || data.kind === 'off') return { kind: data.kind }
+    if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph') return { kind: data.kind }
     if (data.kind === 'mem' || data.kind === 'reset') {
       return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 2 : 1) }
     }
@@ -150,7 +152,7 @@ const screen: Slice<Screen> = {
     if (data.kind === 'menu' && typeof data.group === 'string' && Object.hasOwn(menus, data.group)) {
       const group = data.group as MenuGroup
       const tab = index(data.tab, menus[group].length - 1)
-      return { kind: 'menu', group, tab, selected: index(data.selected, menus[group][tab].items.length - 1) }
+      return { kind: 'menu', group, tab, selected: index(data.selected, menus[group][tab].items.length - 1), ...(data.fromGraph === true ? { fromGraph: true } : {}) }
     }
     if (data.kind === 'mode') {
       const row = index(data.row, modeRowCount - 1)
@@ -201,7 +203,7 @@ function index(value: unknown, maximum: number): number {
   return value
 }
 
-const slices = { home, memory, modes, screen }
+const slices = { home, memory, modes, screen, graph: graphSlice }
 
 export type CalculatorStore = StateStore<typeof slices>
 export const createCalculatorStore = (): CalculatorStore => new StateStore(slices)

@@ -61,7 +61,10 @@ export const menus = {
     abs, derive, integrate, sum, template('√(', 'mp:sqrt', '√('), nth, log, ...names('nPr', 'nCr', '!'),
   ] }],
   mtrx: [{ title: 'MTRX', items: references(5, Array.from('ABCDEFGHIJ', name => '[' + name + ']')) }],
-  yvar: [{ title: 'YVAR', items: references(3, Array.from('1234567890', number => 'Y' + number)) }],
+  yvar: [{ title: 'YVAR', items: names(...Array.from('1234567890', number => 'Y' + number)) }],
+  ypar: [{ title:'YVAR', items:names(...Array.from('123456', i=>['X'+i+'T','Y'+i+'T']).flat()) }],
+  ypolar: [{ title:'YVAR', items:names(...Array.from('123456',i=>'r'+i)) }],
+  ysequence: [{ title:'YVAR', items:names('u','v','w') }],
 } satisfies Record<string, readonly Tab[]>
 
 export type MenuGroup = keyof typeof menus
