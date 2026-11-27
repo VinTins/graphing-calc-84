@@ -401,16 +401,20 @@ export class Display {
   private paintTabs(screen: Extract<Screen, { kind: 'menu' }>): void {
     const ctx = this.context
     this.setFont(12, true)
+    const tabs=menus[screen.group]
+    const widths=tabs.map(group=>ctx.measureText(group.title).width)
+    const gap=Math.min(13,(WIDTH-2*PADDING-widths.reduce((sum,width)=>sum+width,0))/Math.max(1,tabs.length-1))
+    const highlightPadding=Math.min(4,gap/2)
     let x = PADDING
-    for (const [index, group] of menus[screen.group].entries()) {
-      const width = ctx.measureText(group.title).width
+    for (const [index, group] of tabs.entries()) {
+      const width = widths[index]
       if (index === screen.tab) {
         ctx.fillStyle = palette.selected
-        ctx.fillRect(x - 4, 7, width + 8, 19)
+        ctx.fillRect(x - highlightPadding, 7, width + 2*highlightPadding, 19)
       }
       ctx.fillStyle = index === screen.tab ? palette.result : palette.muted
       ctx.fillText(group.title, x, 21)
-      x += width + 13
+      x += width + gap
     }
   }
 

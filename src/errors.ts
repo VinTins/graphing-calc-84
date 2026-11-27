@@ -33,6 +33,7 @@ export const errorHelp = {
   'SYNTAX': 'Check the expression and its arguments.',
   'TOL NOT MET': 'The result did not meet the requested tolerance.',
   'UNDEFINED': 'This item has no assigned value.',
+  'UNIT': 'Use compatible measurement units.',
   'VALIDATION': 'Check the value entered.',
   'VARIABLE': 'Check the variable name.',
   'VERSION': 'The item uses an unsupported version.',

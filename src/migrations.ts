@@ -10,8 +10,10 @@ import { initialDrawing,initialPrograms } from './program-state'
 import { isTemplate } from './templates'
 import { initialFinance } from './finance'
 import { initialCas } from './cas-state'
+import { migrateCasCatalogSelection } from './catalog'
+import { casTabs } from './cas-commands'
 
-export const SCHEMA_VERSION = 11
+export const SCHEMA_VERSION = 12
 
 export interface SavedState {
   schemaVersion: number
@@ -81,6 +83,16 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
     const slices=record(previous.slices),screen=record(slices.screen)
     const next=screen.kind==='mode'&&typeof screen.row==='number'&&screen.row>=16?{...screen,row:screen.row+1}:screen
     return {schemaVersion:11,slices:{...slices,modes:{...record(slices.modes),showIntegrationConstant:'ON'},screen:next}}
+  },
+  11(previous) {
+    const slices=record(previous.slices),screen=record(slices.screen)
+    let next=screen
+    if (screen.kind==='mode'&&typeof screen.row==='number'&&screen.row>=17) next={...screen,row:screen.row+1}
+    if (screen.kind==='catalog'&&screen.cas===true&&typeof screen.selected==='number')
+      next={...screen,selected:migrateCasCatalogSelection(screen.selected)}
+    if (screen.kind==='menu'&&screen.group==='cas'&&screen.tab===2)
+      next={...screen,tab:Object.keys(casTabs).indexOf('OTHER')}
+    return {schemaVersion:12,slices:{...slices,modes:{...record(slices.modes),wordSize:'32-bit'},screen:next}}
   },
 }
 

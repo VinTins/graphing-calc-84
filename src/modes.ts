@@ -16,6 +16,7 @@ export const modeRows = [
   { key: 'cas', title: 'CAS', choices: ['OFF','ON'] },
   { key: 'exactApprox', title: 'Exact/Approx', choices: ['AUTO','EXACT','APPROX'] },
   { key: 'showIntegrationConstant', title: 'Show +C', choices: ['ON','OFF'] },
+  { key: 'wordSize', title: 'Word size', choices: ['8-bit','16-bit','32-bit','64-bit'] },
 ] as const
 
 type ModeRow = typeof modeRows[number]
@@ -28,7 +29,7 @@ export const initialModes = (entry: Modes['entry'] = 'MATHPRINT'): Modes => ({
   entry, entryExplicit: false, notation: 'NORMAL', digits: 'FLOAT', angle: 'RADIAN',
   graph: 'FUNC', style: 'THICK', plot: 'SEQUENTIAL', complex: 'REAL',
   split: 'FULL', fraction: 'n/d', answer: 'AUTO', diagnostics: 'OFF', wizards: 'ON', keepHistory: 'ON',
-  cas:'OFF', exactApprox:'AUTO', showIntegrationConstant:'ON',
+  cas:'OFF', exactApprox:'AUTO', showIntegrationConstant:'ON', wordSize:'32-bit',
   clock: { shown: false, offset: 0, timeFormat: '12h', dateFormat: 'MDY' },
 })
 

@@ -7,9 +7,10 @@ export interface CasRequest {
   numeric: boolean
   numericSolve?: boolean
   preserveForm?: boolean
+  components?: boolean
   bindings: CasBinding[]
 }
-export interface CasReply { result?: string; approximate?: string; engine?: string }
+export interface CasReply { result?: string; approximate?: string; engine?: string; components?: [string,string] }
 type WorkerLike = Pick<Worker, 'postMessage'|'terminate'|'onmessage'|'onerror'|'onmessageerror'>
 
 export const CAS_TIMEOUT = 10_000
@@ -33,7 +34,7 @@ export class CasClient {
             if (!pending || pending.id !== data.id) return
             clearTimeout(pending.timer)
             this.pending = undefined
-            if (data.error) pending.reject(new CalcError(data.error === 'VERSION' ? 'VERSION' : 'SYNTAX', 0))
+            if (data.error) pending.reject(new CalcError(data.error === 'VERSION'||data.error === 'UNIT' ? data.error : 'SYNTAX', 0))
             else pending.resolve(data)
           }
           this.worker.onerror = event => { event.preventDefault(); this.stop('VERSION') }

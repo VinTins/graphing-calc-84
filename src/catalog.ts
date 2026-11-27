@@ -1,5 +1,5 @@
 import { alphabeticalLabels,symbolLabels } from './catalog-reference'
-import { casLabel,casNames,casToken } from './cas-commands'
+import { casLabel,casNames,casToken,schema11CasNames } from './cas-commands'
 import { extraCatalogTokens } from './catalog-commands'
 import { baseLists } from './stats-state'
 import { distributionCommands } from './distributions'
@@ -16,7 +16,8 @@ interface CatalogItem extends MenuItem {
   homeOnly?: boolean
 }
 
-const existingMenus:readonly MenuItem[]=Object.values(menus).flatMap(group=>group.flatMap(tab=>[...tab.items]))
+const existingMenus:readonly MenuItem[]=Object.entries(menus).filter(([group])=>group!=='cas')
+  .flatMap(([,group])=>group.flatMap(tab=>[...tab.items]))
 const templates=new Map(existingMenus.filter(item=>item.token&&item.template).map(item=>[item.token!,item.template!]))
 const supported=new Map<string,string>()
 const put=(token:string)=>supported.set(glyph(token).trim(),token)
@@ -63,16 +64,25 @@ export const catalogItems:readonly CatalogItem[]=[...new Set([...names,...symbol
 })
 
 export const catalogRows=9
-const casItems:CatalogItem[]=casNames.map(name=>({label:casLabel(name),token:casToken(name),homeOnly:true,
-  letter:name.startsWith('►')||!/[A-Z]/iu.test(name[0])?undefined:name[0].toUpperCase()}))
-const casLabels=new Set(casItems.map(item=>item.label.toLowerCase()))
-// Prime already has a symbol position in the TI-84 CATALOG.
-casLabels.delete('′')
-const extendedCatalog=[
-  ...[...catalogItems.filter(item=>item.letter&&!casLabels.has(item.label.toLowerCase())),...casItems.filter(item=>item.letter)]
-    .sort((a,b)=>sortKey(a.label).localeCompare(sortKey(b.label),'en',{ignorePunctuation:true,sensitivity:'base'})),
-  ...catalogItems.filter(item=>!item.letter&&!casLabels.has(item.label.toLowerCase())),...casItems.filter(item=>!item.letter&&item.label!=='′'),
-]
+function makeCasCatalog(names: readonly string[]): readonly CatalogItem[] {
+  const additions:CatalogItem[]=names.filter(name=>name!=='′').map(name=>({label:casLabel(name),token:casToken(name),homeOnly:true,
+    letter:/^[A-Z]/iu.test(name)?name[0].toUpperCase():undefined}))
+  const labels=new Set(additions.map(item=>item.label.toLowerCase()))
+  const base=catalogItems.filter(item=>!labels.has(item.label.toLowerCase()))
+  return [
+    ...[...base.filter(item=>item.letter),...additions.filter(item=>item.letter)]
+      .sort((a,b)=>sortKey(a.label).localeCompare(sortKey(b.label),'en',{ignorePunctuation:true,sensitivity:'base'})),
+    ...base.filter(item=>!item.letter),...additions.filter(item=>!item.letter),
+  ]
+}
+const extendedCatalog=makeCasCatalog(casNames)
+
+export function migrateCasCatalogSelection(previousIndex: number): number {
+  const previous=makeCasCatalog(schema11CasNames)[previousIndex]
+  if (!previous) return previousIndex
+  const index=extendedCatalog.findIndex(item=>item.label===previous.label)
+  return index<0 ? previousIndex : index
+}
 export const catalogFor=(cas=false):readonly CatalogItem[]=>cas?extendedCatalog:catalogItems
 export function catalogJump(letter:string,cas=false):number {
   return catalogFor(cas).findIndex(item=>letter==='θ'?!item.letter:item.letter===letter)

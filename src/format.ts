@@ -1,6 +1,6 @@
 import type Decimal from 'decimal.js'
 import { initialModes, type Modes } from './modes'
-import { D, decode, isMatrix, magnitude, phase, type Scalar } from './numbers'
+import { D, angle, decode, isMatrix, magnitude, phase, type Scalar } from './numbers'
 
 export const presentationStyles = ['fraction', 'mixed', 'decimal', 'polar', 'rect', 'dms'] as const
 export type Presentation = typeof presentationStyles[number]
@@ -81,4 +81,9 @@ export function formatAnswer(value: string, modes = initialModes('CLASSIC'), pre
     ? '{' + numeric.map(item => formattedScalar(item, modes, presentation)).join(' ') + '}'
     : formattedScalar(numeric, modes, presentation)
   return result.replace(/-/gu, '−')
+}
+
+export function formatPhasor(value: Scalar, modes: Modes): string {
+  const bearing=normalNumber(angle(phase(value),modes),modes)
+  return (normalNumber(magnitude(value),modes)+'∠'+bearing+(modes.angle==='DEGREE'?'°':'')).replace(/-/gu,'−')
 }

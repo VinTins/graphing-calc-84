@@ -2,6 +2,9 @@ import { casCallNames, casFunctions } from './cas-commands'
 import { casName, isCasExpression } from './cas-state'
 import { CalcError } from './errors'
 import { templateSpan, isTemplate } from './templates'
+import { radixCommands, radixPrefixes, usesBase, type Radix } from './cas-base'
+import { engineUnit, hasUSUnit, isUnitName, targetUnitLabel, temperatures, type UnitTarget } from './cas-units'
+import { physicalConstants } from './cas-constants'
 
 interface Environment {
   ans: string
@@ -9,6 +12,7 @@ interface Environment {
   exact: boolean
   showConstant: boolean
   odeVariable?: string
+  bits?: number
 }
 export interface CasInput {
   expression: string
@@ -18,17 +22,24 @@ export interface CasInput {
   solutions?: string[]
   numericSolve?: true
   preserveForm?: boolean
+  radix?: Radix
+  phasor?: 'polar' | 'rect'
+  unitTarget?: UnitTarget
 }
 
-function split(tokens: readonly string[], operator: string): number {
+function split(tokens: readonly string[], operator: string | readonly string[], last = false): number {
   let depth = 0
+  let match=-1
   for (const [index, token] of tokens.entries()) {
-    if (token === operator && !depth) return index
+    if (!depth && (typeof operator==='string'?token===operator:operator.includes(token))) {
+      if (!last) return index
+      match=index
+    }
     if (token.endsWith('(') || token === '{' || token === '[' || isTemplate(token) ||
         token.startsWith('cas:') && Object.hasOwn(casCallNames, token.slice(4))) depth++
     else if ([')', '}', ']', 'mp:end'].includes(token)) depth--
   }
-  return -1
+  return match
 }
 
 function fields(tokens: readonly string[]): string[][] {
@@ -67,7 +78,7 @@ function compileCalculus(token: string, args: readonly string[][], env: Environm
     const equations: string[] = []
     let rest = args[0]
     for (;;) {
-      const and = split(rest, 'and')
+      const and = split(rest, ['and','cas:and'])
       equations.push(compile(and < 0 ? rest : rest.slice(0, and), {...env, odeVariable:dependent}))
       if (and < 0) break
       rest = rest.slice(and + 1)
@@ -109,6 +120,15 @@ function exactNumber(literal: string): string {
 }
 
 function compile(tokens: readonly string[], env: Environment): string {
+  if (env.bits) {
+    const low=split(tokens,['cas:or','cas:xor','or','xor'],true)
+    const index=low>=0?low:split(tokens,['cas:and','and'],true)
+    if (index>=0) {
+      const op=tokens[index].split(':').at(-1)!
+      return 'gc_bits('+compile(tokens.slice(0,index),env)+','+compile(tokens.slice(index+1),env)+','+
+        ['and','or','xor'].indexOf(op)+')'
+    }
+  }
   let out = '', afterValue = false
   const brackets: string[] = []
   const append = (text: string, value: boolean, beginsValue = false) => {
@@ -119,7 +139,35 @@ function compile(tokens: readonly string[], env: Environment): string {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]
     if (token === ' ') continue
-    if (token.startsWith('cas-result:') && isCasExpression(token.slice(11))) {
+    if (Object.hasOwn(radixPrefixes,token)) {
+      const radix=radixPrefixes[token]
+      let digits=''
+      while (/^[0-9A-F]$/iu.test(tokens[i+1]??'')) digits+=tokens[++i]
+      if (!(radix===2?/^[01]+$/u:/^[\dA-F]+$/iu).test(digits)) throw new CalcError('SYNTAX',i)
+      const integer=BigInt((radix===2?'0b':'0x')+digits)
+      append('('+BigInt.asIntN(env.bits??32,integer)+')',true,true)
+    } else if (env.bits && ['cas:not','not(','cas:shift','cas:rotate'].includes(token)) {
+      const tail=tokens.slice(i+1),end=split(tail,')'),args=fields(end<0?tail:tail.slice(0,end))
+      const values=args.map(arg=>compile(arg,env))
+      const value='gc_word('+values[0]+','+env.bits+')'
+      if (token==='cas:not'||token==='not(') {
+        if (values.length!==1) throw new CalcError('ARGUMENT',i)
+        append('(-1-('+value+'))',true,true)
+      } else {
+        if (values.length>2) throw new CalcError('ARGUMENT',i)
+        append(casCallNames[token.slice(4)]+'('+value+','+(values[1]??'-1')+','+env.bits+')',true,true)
+      }
+      i+=end<0?tail.length:end+1
+    } else if (env.bits && token==='(') {
+      const tail=tokens.slice(i+1),end=split(tail,')')
+      append('('+compile(end<0?tail:tail.slice(0,end),env)+')',true,true)
+      i+=end<0?tail.length:end+1
+    } else if (token.startsWith('cas:_') && Object.hasOwn(physicalConstants,token.slice(4))) {
+      const {value,unit}=physicalConstants[token.slice(4)]
+      append('('+exactNumber(value)+'*('+unit+'))',true,true)
+    } else if (token.startsWith('cas:_') && isUnitName(token.slice(5))) {
+      append('('+engineUnit(token.slice(5))+')',true,true)
+    } else if (token.startsWith('cas-result:') && isCasExpression(token.slice(11))) {
       append('('+token.slice(11)+')',true,true)
     } else if (/^[\d.]$/u.test(token)) {
       let literal = token
@@ -149,6 +197,11 @@ function compile(tokens: readonly string[], env: Environment): string {
     } else if (token === 'cas:►Approx') {
       if (i !== tokens.length - 1 || brackets.length || !afterValue) throw new CalcError('SYNTAX', i)
       out = 'evalf(' + out + ')'
+    } else if (token==='cas:par') {
+      const tail=tokens.slice(i+1),end=split(tail,')'),args=fields(end<0?tail:tail.slice(0,end))
+      if (args.length<2 || args.some(arg=>!arg.length)) throw new CalcError('ARGUMENT',i)
+      append('(1/('+args.map(arg=>'1/('+compile(arg,env)+')').join('+')+'))',true,true)
+      i+=end<0?tail.length:end+1
     } else if (Object.hasOwn(calculusArguments, token)) {
       const tail = tokens.slice(i + 1)
       const end = split(tail, ')')
@@ -157,8 +210,10 @@ function compile(tokens: readonly string[], env: Environment): string {
     } else if (token === 'cas:∞') {
       // Giac distinguishes positive infinity from the unsigned infinity it returns for some divergent limits.
       append('(+infinity)', true, true)
+    } else if (['cas:and','cas:or','cas:xor'].includes(token)) {
+      append(' '+token.slice(4)+' ',false)
     } else if (token.startsWith('cas:') || token.endsWith('(')) {
-      const name = token.startsWith('cas:') ? casCallNames[token.slice(4)] : casFunctions[token.slice(0,-1)] ??
+      const name = token==='cas:not'?'not':token.startsWith('cas:') ? casCallNames[token.slice(4)] : casFunctions[token.slice(0,-1)] ??
         ({'10^':'','nDeriv':'diff','fnInt':'integrate','Σ':'sum','logBASE':'logb'} as Record<string,string>)[token.slice(0,-1)]
       if (name === undefined && token !== '(') throw new CalcError('SYNTAX', i)
       append(token === '10^(' ? '10^(' : (name ?? '') + '(', false, true)
@@ -195,7 +250,7 @@ function compile(tokens: readonly string[], env: Environment): string {
   return out + brackets.reverse().join('')
 }
 
-export function compileCas(source: readonly string[], ans: string, functions: ReadonlySet<string>, mode: 'AUTO'|'EXACT'|'APPROX', showConstant = true): CasInput {
+export function compileCas(source: readonly string[], ans: string, functions: ReadonlySet<string>, mode: 'AUTO'|'EXACT'|'APPROX', showConstant = true, wordBits = 32): CasInput {
   const tokens = source.filter(token => token !== ' ')
   const env = { ans, functions, exact: mode === 'EXACT', showConstant }
   if (tokens[0] === 'cas:DelVar' || tokens[0] === 'DelVar') {
@@ -227,7 +282,46 @@ export function compileCas(source: readonly string[], ans: string, functions: Re
     assignment = variableName(tokens[arrow+1])
     expressionTokens = tokens.slice(0,arrow)
   }
-  let expression = compile(expressionTokens, env)
+  if (['cas:tmpCnv','cas:ΔtmpCnv'].includes(expressionTokens[0])) {
+    const tail=expressionTokens.slice(1),end=split(tail,')')
+    if (end>=0&&end!==tail.length-1) throw new CalcError('SYNTAX',end+1)
+    const args=fields(end<0?tail:tail.slice(0,end))
+    if (args.length!==3||args.some(arg=>!arg.length)) throw new CalcError('ARGUMENT',0)
+    const names=args.slice(1).map(arg=>arg.length===1&&arg[0].startsWith('cas:_')?arg[0].slice(5):'')
+    const [from,to]=names.map(name=>temperatures[name])
+    if (!from||!to) throw new CalcError('UNIT',0)
+    const absolute=expressionTokens[0]==='cas:tmpCnv'
+    const toOffset=absolute?to.offset:'0',fromOffset=absolute?from.offset:'0'
+    const number=compile(args[0],env)
+    const expression='(('+number+')+('+fromOffset+'))*('+from.scale+')/('+to.scale+')-('+toOffset+')'
+    const unitTarget={expression:'_K',label:names[1],temperatureOffset:toOffset,temperatureScale:to.scale}
+    return {expression,assignment,parameters,unitTarget,preserveForm:true}
+  }
+  const conversion=split(expressionTokens,'cas:►Unit')
+  let unitTarget: UnitTarget | undefined
+  if (conversion>=0) {
+    const target=expressionTokens.slice(conversion+1)
+    const isUnit=(token:string)=>token.startsWith('cas:_')&&isUnitName(token.slice(5))
+    if (!target.some(isUnit)||!target.every(token=>isUnit(token)||/^[\d()]$/u.test(token)||
+        ['×','÷','fractionBar','^','²','³','⁻¹','neg','mp:pow','mp:end'].includes(token))) throw new CalcError('UNIT',conversion)
+    if ([...expressionTokens.slice(0,conversion),...target].some(token=>token.startsWith('cas:_°')))
+      throw new CalcError('UNIT',conversion)
+    unitTarget={expression:compile(target,{...env,exact:true}),label:targetUnitLabel(target)}
+    expressionTokens=expressionTokens.slice(0,conversion)
+  }
+  const base=usesBase(expressionTokens)
+  if (base && unitTarget) throw new CalcError('UNIT',conversion)
+  const last=expressionTokens.at(-1)??''
+  const phasor=last==='►Rect'?'rect':last==='►Polar'||last==='cas:►Polar'?'polar':undefined
+  const radix=base?(radixCommands[last]??expressionTokens.map(token=>radixPrefixes[token]).find(Boolean)??10):undefined
+  if (phasor || radix && Object.hasOwn(radixCommands,last)) expressionTokens=expressionTokens.slice(0,-1)
+  let expression = compile(expressionTokens, base?{...env,exact:true,bits:wordBits}:env)
+  if (base) expression='gc_word('+expression+','+wordBits+')'
+  if (unitTarget) {
+    expression='mksa(('+expression+')/('+unitTarget.expression+'))'
+    if (unitTarget.expression.includes('_qzcd')) expression='normal(exact('+expression+'))'
+  }
+  else if (hasUSUnit(expressionTokens)) expression='usimplify('+expression+')'
   let solutions: string[] | undefined
   const first = expressionTokens[0]
   if(first==='cas:nSolve') {
@@ -250,12 +344,12 @@ export function compileCas(source: readonly string[], ans: string, functions: Re
       return variableName(field[0])
     })
   }
-  if (mode === 'APPROX' && !parameters && first!=='cas:exact') expression = 'evalf(' + expression + ')'
+  if (mode === 'APPROX' && !parameters && !base && first!=='cas:exact') expression = 'evalf(' + expression + ')'
   if (expression.length > 8192) throw new CalcError('MEMORY',0)
   if (!isCasExpression(expression)) throw new CalcError('SYNTAX',0)
   const body = expressionTokens.slice(1, expressionTokens.at(-1) === 'cas:►Approx' ? -1 : undefined)
   const end = split(body, ')')
-  const preserveForm = ['cas:factor','cas:cFactor','cas:expand','cas:propFrac','cas:comDenom','cas:taylor'].includes(first) &&
+  const preserveForm = base || Boolean(unitTarget) || ['cas:factor','cas:cFactor','cas:expand','cas:propFrac','cas:comDenom','cas:taylor'].includes(first) &&
     (end < 0 || end === body.length - 1)
-  return { expression, assignment, parameters, solutions, preserveForm }
+  return { expression, assignment, parameters, solutions, preserveForm, radix, phasor, unitTarget }
 }

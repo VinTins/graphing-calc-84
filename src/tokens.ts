@@ -61,7 +61,8 @@ const glyphs: Readonly<Record<string, string>> = {
   'asinh(': 'sinh⁻¹(', 'acosh(': 'cosh⁻¹(', 'atanh(': 'tanh⁻¹(',
   'exp(': 'e^(', '10^(': '10^(', '10^': '10^',
   rad: 'ʳ', nthRoot: 'ˣ√', fractionBar: '⁄', mixedBar: 'ᴜ',
-  and: ' and ', or: ' or ', xor: ' xor ', nPr: ' nPr ', nCr: ' nCr ',
+  and: ' and ', or: ' or ', xor: ' xor ', 'cas:and':' and ', 'cas:or':' or ', 'cas:xor':' xor ', nPr: ' nPr ', nCr: ' nCr ',
+  'cas:►Unit':'►',
   [FIELD]: ',', [END]: ')',
 }
 

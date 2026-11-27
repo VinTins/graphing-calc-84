@@ -116,3 +116,12 @@ Turn **CAS** on and open **APPS → CALC**. You can also insert these commands f
 - In `limit(1/X,X,0,1)`, a positive fourth argument approaches from the right and a negative one approaches from the left. Omit it for a two-sided limit. **CALC → 0** inserts `∞`.
 - Use `taylor(e^X,X,3)` for the cubic Taylor polynomial centered at zero. Add a fourth argument for a different center. Use `Σ(X²,X,1,3)` to sum the first three squares.
 - For `deSolve(Y′=Y,X,Y)`, insert each prime with **CALC → 9**. Insert `and` from **2nd → MATH → LOGIC** to join an initial condition such as `Y(0)=2`. A second-order equation can include `Y(0)` and `Y′(0)` conditions.
+
+## M10 engineering tools
+
+Turn **CAS** on and press **APPS**. The engineering commands are also in **CATALOG**.
+
+- **BASE** inserts `0h`, `0b`, `►Hex`, `►Bin`, `►Dec`, and the bitwise operators. Use the ALPHA keys for hex digits A–F. **MODE → Word size** selects 8, 16, 32, or 64 bits. The default is 32 bits. A negative shift or rotation count moves right. Omit the count to move right once.
+- **ENG → ►Polar** converts a result to magnitude and phase, such as `5∠53.13010235°` in Degree mode. **ENG → par(** combines two or more parallel resistances.
+- **UNITS** inserts prefixed units and `►`. For `5_ft►_m`, type `5`, choose `_ft`, choose `►Unit`, then choose `_m` and press **ENTER**. Compound targets use arithmetic keys, as in `_m/_s²`. For temperatures, use **ENG → tmpCnv(** for a value or **ΔtmpCnv(** for a difference.
+- **CONST** inserts the eight physical constants with their SI units. For example, `_c` is the speed of light and `_q` is the elementary charge. The vacuum permittivity and permeability entries use the 2022 CODATA values. [BIPM SI definitions](https://www.bipm.org/en/measurement-units/) · [NIST CODATA table](https://physics.nist.gov/cuu/pdf/all.pdf)

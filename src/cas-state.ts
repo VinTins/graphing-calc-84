@@ -2,6 +2,7 @@ import { casCallNames, casFunctions } from './cas-commands'
 import { isSavedNumber } from './numbers'
 import type { Slice } from './state-store'
 import { record } from './state-values'
+import { isUnitIdentifier } from './cas-units'
 
 export interface CasBinding {
   name: string
@@ -20,13 +21,14 @@ const words = new Set([
   ...Object.values(casFunctions), ...Object.values(casCallNames), 'pi','e','i','theta','euler_gamma','evalf','and','or','xor',
   'infinity','undef','true','false','rootof','conj','sign','abs','ceil','floor','logb',
   'convert','polynom','is_polynomial','ifte','quote','gc_integral_c','gc_ode_c','c_0','c_1',
+  'gc_word','gc_bits','bitnot','mksa','usimplify','normal',
 ])
 
 export function isCasExpression(value: unknown): value is string {
   if (typeof value !== 'string' || !value.length || value.length > 8_192) return false
   const pieces = value.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*|[+*/^=<>!'\-()[\],]|\s+/gu)
   return pieces?.join('') === value && pieces.every(part =>
-    !/^[A-Za-z_]/u.test(part) || isCasName(part) || words.has(part))
+    !/^[A-Za-z_]/u.test(part) || isCasName(part) || words.has(part) || isUnitIdentifier(part))
 }
 
 export const casSlice: Slice<CasState> = {

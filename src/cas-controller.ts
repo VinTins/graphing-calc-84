@@ -1,10 +1,13 @@
 import { CasClient } from './cas-client'
+import { formatWord } from './cas-base'
+import { formatUnitAmount, hasQuantity, quantityText } from './cas-units'
 import { compileCas } from './cas-input'
 import { casPresentation, casReal } from './cas-output'
 import { calculatorName, casName, isCasExpression, type CasBinding } from './cas-state'
 import { CALCULATION_LIMIT, HISTORY_LIMIT, type CalculatorStore } from './calculator-state'
 import { CalcError } from './errors'
-import { D, decode, isMatrix, isSavedNumber, type Scalar } from './numbers'
+import { formatPhasor } from './format'
+import { D, decode, encode, isMatrix, isSavedNumber, type Scalar } from './numbers'
 
 const sharedName = (name: string): string => ['e','i'].includes(name) ? 'gc_'+name : name
 function toGiac(value: string): string {
@@ -89,10 +92,11 @@ export class CasController {
     const generation = ++this.generation
     try {
       const functions = new Set([...bindings.values()].filter(binding=>binding.parameters).map(binding=>calculatorName(binding.name).toLowerCase()))
-      const input = compileCas(tokens,cas.ans??toGiac(memory.ans),functions,modes.exactApprox,modes.showIntegrationConstant==='ON')
+      const bits=Number.parseInt(modes.wordSize,10)
+      const input = compileCas(tokens,cas.ans??toGiac(memory.ans),functions,modes.exactApprox,modes.showIntegrationConstant==='ON',bits)
       const next = { ...cas.bindings }
       const variables = { ...memory.variables }
-      let result = 'Done', raw: string | undefined, numeric: string | undefined
+      let result = 'Done', raw: string | undefined, numeric: string | undefined, specialDisplay: string | undefined
       if (input.remove) {
         for (const name of input.remove) { delete next[name];delete variables[calculatorName(name)] }
       } else {
@@ -101,8 +105,9 @@ export class CasController {
         // Bindings for explicitly named function parameters are local to the definition.
         for (const name of input.parameters??[]) bindings.delete(name)
         if (input.parameters && input.assignment) bindings.delete(input.assignment)
-        const reply = await this.client.request({ expression:input.expression, degrees:modes.angle==='DEGREE',
-          numeric:!input.parameters,numericSolve:input.numericSolve,preserveForm:input.preserveForm,bindings:[...bindings.values()] })
+        const polar=input.phasor==='polar'||(input.phasor!=='rect'&&modes.complex==='re^(θi)'&&!input.radix&&!input.solutions&&!input.unitTarget)
+        const reply = await this.client.request({ expression:input.expression, degrees:modes.angle==='DEGREE',components:polar,
+          numeric:!input.parameters&&!input.unitTarget,numericSolve:input.numericSolve,preserveForm:input.preserveForm,bindings:[...bindings.values()] })
         if (generation!==this.generation) return
         this.warmed = true
         raw = reply.result
@@ -112,10 +117,28 @@ export class CasController {
         if (raw === 'infinity' && !limit) throw new CalcError('DIVIDE BY 0',0)
         if (limit && (raw === 'infinity' || raw.startsWith('bounded_function('))) raw = 'undef'
         if (tokens.includes('cas:deSolve') && !/\bc_1\b/u.test(raw)) raw = raw.replace(/\bc_0\b/gu,'gc_ode_c')
-        const asNumber = casReal(reply.approximate)
+        if (input.radix) specialDisplay=formatWord(raw,input.radix,bits)
+        if (input.unitTarget) {
+          if (hasQuantity(raw)) throw new CalcError('UNIT',0)
+          specialDisplay=formatUnitAmount(raw,modes)+'_'+input.unitTarget.label
+          if (input.unitTarget.temperatureScale) raw='(('+raw+')+('+input.unitTarget.temperatureOffset+'))*('+input.unitTarget.temperatureScale+')'
+          raw='('+raw+')*('+input.unitTarget.expression+')'
+        } else specialDisplay??=quantityText(raw,modes)
+        const asNumber = input.unitTarget||hasQuantity(raw)?undefined:casReal(input.radix?raw:reply.approximate)
         if (asNumber) {
           const candidate = new D(asNumber).toString()
           if (isSavedNumber(candidate)) numeric = candidate
+        }
+        if (polar && (!hasQuantity(raw)||input.phasor==='polar')) {
+          const re=casReal(reply.components?.[0]),im=casReal(reply.components?.[1])
+          if (re!==undefined&&im!==undefined) {
+            const scalar={re:new D(re),im:new D(im)}
+            if (input.phasor==='polar'||!scalar.im.isZero()) {
+              numeric=encode(scalar)
+              if (!isSavedNumber(numeric)) throw new CalcError('OVERFLOW',0)
+              specialDisplay=formatPhasor(scalar,modes)
+            }
+          } else if (input.phasor==='polar') throw new CalcError('DATA TYPE',0)
         }
         if (input.assignment) {
           if (!isCasExpression(raw)) throw new CalcError('DATA TYPE',0)
@@ -127,7 +150,9 @@ export class CasController {
         }
         if (!input.parameters) result = raw
       }
-      const display = casPresentation(result,modes,input.solutions)
+      const display = specialDisplay&&result!=='Done'
+        ? {shown:specialDisplay,box:[...specialDisplay],...(isCasExpression(result)?{paste:result}:{})}
+        : casPresentation(result,modes,input.solutions)
       const transcript = [...home.transcript,{tokens:[...tokens],result:numeric??memory.ans,shown:display.shown,
         ...(raw&&result!=='Done'?{casResult:{box:display.box,...(display.paste?{paste:display.paste}:{})}}:{})}]
       const dropped = Math.max(0,transcript.length-CALCULATION_LIMIT)
