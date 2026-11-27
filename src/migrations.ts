@@ -6,9 +6,10 @@ import { initialModes } from './modes'
 import { initialStats } from './stats-state'
 import { initialMatrices } from './matrix-state'
 import { initialSolver } from './solver-state'
+import { initialPrograms } from './program-state'
 import { isTemplate } from './templates'
 
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 export interface SavedState {
   schemaVersion: number
@@ -60,6 +61,9 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
     const nextView=view.panel==='form'&&view.command==='χ²-Test'&&Array.isArray(fields)&&fields.length===4
       ?{...view,fields:[fields[0],['[B]'],...fields.slice(1)]}:view
     return {schemaVersion:7,slices:{...slices,stats:{...stats,view:nextView},matrix:initialMatrices(),solver:initialSolver()}}
+  },
+  7(previous) {
+    return {schemaVersion:8,slices:{...record(previous.slices),program:initialPrograms()}}
   },
 }
 

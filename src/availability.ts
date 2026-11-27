@@ -3,10 +3,10 @@ type Layer = 'normal' | 'second' | 'alpha'
 
 export const deferredKeys: Readonly<Record<Layer, Readonly<Partial<Record<string, DeferredMilestone>>>>> = {
   normal: {
-    program: 6, apps: 7, vars: 7,
+    apps: 7, vars: 7,
   },
   second: {
-    variable: 7, program: 7, store: 7, '0': 6,
+    variable: 7, program: 7, store: 7,
   },
   alpha: {},
 }

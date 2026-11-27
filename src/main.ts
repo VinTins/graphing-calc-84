@@ -52,6 +52,7 @@ async function start() {
   } catch {
     showNotice('Local storage is unavailable. Use MEM to back up your work.')
   }
+  calculator.resumeProgram()
 
   createKeypad(keypad, id => calculator.press(id))
   fileInput.addEventListener('change', () => {
@@ -72,6 +73,7 @@ async function restoreFile(file: File) {
     if (persistence) persistence.restore(contents)
     else store.restore(JSON.parse(contents) as unknown)
     calculator.clearModifier()
+    calculator.resumeProgram()
     const saved = await persistence?.flush()
     if (saved !== false) showNotice('Backup restored.')
   } catch {

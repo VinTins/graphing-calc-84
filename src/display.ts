@@ -1,17 +1,20 @@
 import { menuItems, type Modifier } from './calculator'
 import type { CalculatorStore, HomeState, Screen } from './calculator-state'
+import { catalogItems,catalogRows } from './catalog'
 import { clockLabels, clockText, dateText } from './clock'
 import { errorHelp } from './errors'
 import { formatAnswer } from './format'
 import { GraphDisplay, graphStatus, HORIZONTAL_HOME_TOP } from './graph-display'
 import { GraphMath } from './graph-math'
-import { activeWindow } from './graph-state'
+import { activeWindow,graphView } from './graph-state'
 import { matrixStatus } from './matrix-controller'
 import { paintMatrix } from './matrix-display'
 import { answerRows, expressionRows, type Box, type Caret } from './mathprint-layout'
 import { itemsForMenu, menuLabel, menus } from './menus'
 import { modeRows, selectedModeColumn, type Modes } from './modes'
 import { probabilityFields } from './probability-wizard'
+import { programStatus } from './program-controller'
+import { paintProgram,paintProgramDrawing,runtimeStatus } from './program-display'
 import { solverStatus } from './solver-controller'
 import { paintSolver } from './solver-display'
 import { StatsDisplay, statsStatus } from './stats-display'
@@ -90,7 +93,7 @@ export class Display {
     }
     const ctx = this.context
     ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
-    const { home, screen, modes, graph, memory, stats, matrix,solver } = this.store.state
+    const { home, screen, modes, graph, memory, stats, matrix,solver,program } = this.store.state
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     this.syncReadout(home, screen, modes)
@@ -107,6 +110,23 @@ export class Display {
     if (screen.kind === 'stats') { this.statsDisplay.paint(stats,modes,activeWindow(graph,modes)); return }
     if (screen.kind === 'matrix') { paintMatrix(ctx,matrix,modes); return }
     if(screen.kind==='solver') {paintSolver(ctx,solver,memory,modes,this.measure);return}
+    if(screen.kind==='program') {
+      const run=program.view.kind==='run'?program.run:null
+      if(run&&run.surface!=='home'&&run.pending?.kind!=='menu'&&run.pending?.kind!=='input') {
+        this.graphDisplay.paint({...graph,view:graphView(run.surface==='graph'?'plot':'table')},modes,memory,stats,matrix.values)
+        if(run.surface==='graph')paintProgramDrawing(ctx,run,activeWindow(graph,modes),modes)
+        this.setFont(11);ctx.fillStyle=palette.result;ctx.fillText(runtimeStatus(run),15,232)
+      } else paintProgram(ctx,program)
+      return
+    }
+    if(screen.kind==='catalog') {
+      this.setFont(12,true);ctx.fillStyle=palette.result;ctx.fillText('CATALOG',PADDING,21)
+      ctx.textAlign='right';ctx.fillText(String(screen.selected+1)+'/'+catalogItems.length,WIDTH-PADDING,21);ctx.textAlign='left'
+      ctx.fillStyle=palette.rule;ctx.fillRect(PADDING,31,LINE_WIDTH,1)
+      const first=Math.floor(screen.selected/catalogRows)*catalogRows
+      catalogItems.slice(first,first+catalogRows).forEach(({label},i)=>this.menuLine(i,label,first+i===screen.selected))
+      return
+    }
     if (screen.kind === 'menu') this.paintTabs(screen)
     else {
       ctx.font = 'bold 11px system-ui, sans-serif'
@@ -153,6 +173,10 @@ export class Display {
     if (screen.kind === 'stats') status = statsStatus(this.store.state.stats)
     if(screen.kind==='matrix')status=matrixStatus(this.store.state.matrix.view)
     if(screen.kind==='solver')status=solverStatus(this.store.state.solver)
+    const program=this.store.state.program
+    const run=screen.kind==='program'&&program.view.kind==='run'?program.run:null
+    if(screen.kind==='program')status=run?'PROGRAM '+runtimeStatus(run):programStatus(program)
+    if(screen.kind==='catalog')status='CATALOG '+catalogItems[screen.selected].label
     if (screen.kind === 'pieces') status = 'PIECEWISE ' + screen.count + ' pieces'
     else if (screen.kind === 'wizard') status = screen.name + ' ' +
       (probabilityFields[screen.name][screen.selected] ?? 'Paste')
@@ -170,6 +194,9 @@ export class Display {
       screen: screen.kind, input, answer: result, cursor: String(home.cursor), insert: String(home.insert),
       modifier: this.getModifier(), entry: modes.entry, angle: modes.angle, complex: modes.complex,
       history: modes.keepHistory, historySelection: selected ? status : '',
+      programOutput: run?.lines.filter(Boolean).join('\n')??'',
+      programState: run?runtimeStatus(run):'',
+      catalogItem:screen.kind==='catalog'?catalogItems[screen.selected].label:'',
       graphPanel: screen.kind === 'graph' ? this.store.state.graph.view.panel : '',
       graphX: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.x,modes) : '',
       graphY: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.y,modes) : '',
@@ -181,6 +208,8 @@ export class Display {
       solverStage:screen.kind==='solver'?this.store.state.solver.stage:'',
       solution:screen.kind==='solver'&&this.store.state.solver.result?
         formatAnswer(this.store.state.solver.result.value,modes):'',
+      programView:screen.kind==='program'?this.store.state.program.view.kind:'',
+      programLine:screen.kind==='program'&&this.store.state.program.editor?String(this.store.state.program.editor.line+1):'',
     })
   }
 

@@ -5,6 +5,7 @@ import { initialGraph } from '../src/graph-state'
 import { initialMatrices } from '../src/matrix-state'
 import { initialStats } from '../src/stats-state'
 import { initialSolver } from '../src/solver-state'
+import { initialPrograms } from '../src/program-state'
 import { Calculator } from '../src/calculator'
 import { createCalculatorStore } from '../src/calculator-state'
 import { openPersistence, SAVE_DELAY } from '../src/persistence'
@@ -172,6 +173,7 @@ describe('whole-store saves', () => {
     expect(store.snapshot()).toEqual({
       schemaVersion: SCHEMA_VERSION,
       slices: { ...previous.slices, graph: initialGraph(), stats: initialStats(), matrix: initialMatrices(), solver: initialSolver(),
+        program: initialPrograms(),
         home: { ...previous.slices.home, hiddenBefore: 0 }, modes: initialModes() },
     })
     store.patch({ modes: { ...store.state.modes, angle: 'DEGREE', entry: 'MATHPRINT', complex: 'a+bi' } })

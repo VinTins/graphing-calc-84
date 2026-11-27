@@ -2,6 +2,7 @@ import { END, FIELD, isTemplate, templates } from './templates'
 import { distributionCommands } from './distributions'
 import { statLabels } from './stat-catalog'
 import { isMatrixName, matrixCommands, matrixTranspose } from './matrix-catalog'
+import { isProgramCall,isStringLiteral,programCommandTokens,programGlyph } from './program-commands'
 
 type Variable = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z' | 'θ'
 type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
@@ -34,12 +35,13 @@ const symbols = new Set([
   'n', 'u', 'v', 'w', 'rand', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar','∟','LEFT','CENTER','RIGHT',
   '=', '≠', '>', '≥', '<', '≤', 'and', 'or', 'xor', 'not(',
   '°', '′', 'rad', '►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS',
-  END, FIELD, matrixTranspose, ...matrixCommands, 'List►matr(', 'Matr►list(', ...statLabels, ...functionNames.map(name => name + '('),
+  END, FIELD, matrixTranspose, ...matrixCommands, 'List►matr(', 'Matr►list(', ...statLabels, ...programCommandTokens,
+  ...functionNames.map(name => name + '('),
 ])
 
 export function isToken(token: unknown): token is string {
   return typeof token === 'string' && (
-    symbols.has(token) || isTemplate(token) || isDigit(token) || isVariable(token) || isReference(token)
+    symbols.has(token) || isTemplate(token) || isDigit(token) || isVariable(token) || isReference(token) || isProgramCall(token) || isStringLiteral(token)
   )
 }
 
@@ -53,5 +55,5 @@ const glyphs: Readonly<Record<string, string>> = {
 }
 
 export const glyph = (token: string): string =>
-  isTemplate(token) ? templates[token].glyph : glyphs[token] ?? token
+  isTemplate(token) ? templates[token].glyph : glyphs[token] ?? programGlyph(token) ?? token
 export const inputText = (tokens: readonly string[]): string => tokens.map(glyph).join('')

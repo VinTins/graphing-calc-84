@@ -77,3 +77,11 @@ Backups and RAM reset cover lists, STAT PLOT settings, and saved statistics scre
 - Open **MATH → Numeric Solver** or press **ALPHA → ENTER** from Home. Enter `E1` and `E2` in MathPrint, or an expression equal to zero in Classic. Highlight the variable to solve, optionally adjust its guess and bounds, then press **ALPHA → ENTER**. The solution is stored in that variable and the residual is shown.
 
 Schema 7 preserves matrix contents, the active editor, and Solver entries and results in backups and offline restarts.
+
+## M6 programs and CATALOG
+
+- Press **PRGM**, select **NEW**, and enter a name. **ENTER** starts a new program line. Press **PRGM** while editing for control, I/O, and color commands. Press **2nd → PRGM** for program drawing commands or **ALPHA → GRAPH** for editor tools.
+- To run a program, leave the editor with **2nd → MODE**, choose its name in **PRGM → EXEC**, then press **ENTER**. If a program pauses, press **ENTER** to continue. Press **ON** to interrupt. On a program error, **2:Goto** opens the source at the error.
+- Press **2nd → 0** for CATALOG. Press a letter key to jump to its section or **θ** to jump to symbols. Use the arrows to browse and **ENTER** to insert the selection. Commands scheduled for M7 show the milestone notice.
+
+Schema 8 includes programs, strings, the program editor, and suspended execution in backups and offline restarts.

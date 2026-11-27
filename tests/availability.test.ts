@@ -11,10 +11,8 @@ function setup() {
 
 describe('deferred keys', () => {
   it.each([
-    [['program'], 6],
     [['vars'], 7],
     [['second', 'store'], 7],
-    [['second', '0'], 6],
     [['second', 'program'], 7],
   ] as const)('shows the milestone for %j and keeps the current calculation', (keys, milestone) => {
     const { store, notice, press } = setup()

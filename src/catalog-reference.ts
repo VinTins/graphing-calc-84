@@ -1,0 +1,36 @@
+// Public command labels from the calculator reference guide, grouped for maintenance.
+export const alphabeticalLabels = [
+  'a+bi|abs(|and|angle(|ANOVA(|Ans|Archive|AUTO Answer|AxesOff|AxesOn',
+  'BackgroundOff|BackgroundOn|bal(|binomcdf(|binompdf(|BLACK|BLUE|BorderColor|Boxplot|BROWN',
+  'checkTmr(|Circle(|CLASSIC|Clear Entries|ClockOff|ClockOn|ClrAllLists|ClrDraw|ClrHome|ClrList|ClrTable|conj(|CoordOff|CoordOn|cos(|cos⁻¹(|cosh(|cosh⁻¹(|CubicReg|cumSum(',
+  'DARKGRAY|dayOfWk(|dbd(|DEC Answers|Degree|DelVar|DependAsk|DependAuto|det(|DetectAsymOff|DetectAsymOn|DiagnosticOff|DiagnosticOn|dim(|Disp|DispGraph|DispTable|Dot-Thick|Dot-Thin|DrawF|DrawInv|DS<(',
+  'e|Else|End|Eng|Equ►String(|eval(|ExecLib(|expr(|ExpReg|ExprOff|ExprOn',
+  'Fcdf(|Fill(|Fix|Float|fMax(|fMin(|fnInt(|FnOff|FnOn|For(|fPart(|Fpdf(|FRAC Answers|Full|Func',
+  'GarbageCollect|gcd(|geometcdf(|geometpdf(|Get(|GetCalc(|getDate|getDtFmt|getDtStr(|getKey|getTime|getTmFmt|getTmStr(|Goto|GraphColor(|GraphStyle(|GRAY|GREEN|GridDot|GridLine|GridOff|G-T',
+  'Histogram|Horiz|Horizontal',
+  'i|identity(|If|imag(|IndpntAsk|IndpntAuto|Input|inString(|int(|invBinom(|invNorm(|invT(|iPart(|irr(|isClockOn|IS>(',
+  'LabelOff|LabelOn|Lbl|lcm(|LEFT|length(|Line(|LinReg(a+bx)|LinReg(ax+b)|LinRegTInt|LinRegTTest|List►Matr(|ln(|LnReg|log(|logBASE(|Logistic|LTBLUE|LTGRAY',
+  'MAGENTA|Manual-Fit|MATHPRINT|Matr►List(|max(|mean(|median(|MEDGRAY|Med-Med|Menu(|min(|ModBoxplot',
+  'NAVY|nCr|nDeriv(|Normal|normalcdf(|normalpdf(|NormProbPlot|not(|nPr|npv(',
+  'OpenLib(|or|ORANGE|Output(',
+  'Param|Pause|Pen|piecewise(|Plot1(|Plot2(|Plot3(|PlotsOff|PlotsOn|Pmt_Bgn|Pmt_End|poissoncdf(|poissonpdf(|Polar|PolarGC|prgm|prod(|Prompt|1-PropZInt(|2-PropZInt(|1-PropZTest(|2-PropZTest(|Pt-Change(|Pt-Off(|Pt-On(|PwrReg|Pxl-Change(|Pxl-Off(|Pxl-On(|pxl-Test(|P►Rx(|P►Ry(',
+  'QuadReg|QuartReg|QuickPlot & Fit-EQ',
+  'Radian|rand|randBin(|randInt(|randIntNoRep(|randM(|randNorm(|Real|real(|RclGDB|RclPic|RectGC|RED|ref(|remainder(|Repeat|Return|re^θi|RIGHT|round(|row+(|rowSwap(|rref(|R►Pr(|R►Pθ(',
+  '2-SampFTest|2-SampTInt|2-SampTTest|2-SampZInt(|2-SampZTest(|Scatter|Sci|Select(|Send(|seq(|SEQ(n)|SEQ(n+1)|SEQ(n+2)|Sequential|setDate(|setDtFmt(|setTime(|setTmFmt(|SetUpEditor|Shade(|Shadeχ²(|ShadeF(|ShadeNorm(|Shade_t(|Simul|sin(|sin⁻¹(|sinh(|sinh⁻¹(|SinReg|solve(|SortA(|SortD(|startTmr|STATWIZARD OFF|STATWIZARD ON|stdDev(|Stop|StoGDB|StoPic|Str0|Str1|Str2|Str3|Str4|Str5|Str6|Str7|Str8|Str9|String►Equ(|sub(|sum(',
+  'tan(|tan⁻¹(|Tangent(|tanh(|tanh⁻¹(|tcdf(|Text(|TextColor(|Then|Thick|Thin|Time|timeCnv(|TInterval|toString(|tpdf(|Trace|T-Test|tvm_FV|tvm_I%|tvm_N|tvm_Pmt|tvm_PV',
+  'UnArchive|uvAxes|uwAxes',
+  '1-VarStats|2-VarStats|variance(|Vertical|vwAxes',
+  'Wait|Web|While|WHITE',
+  'xor|xyLine',
+  'YELLOW',
+  'ZBox|ZDecimal|ZFrac1/2|ZFrac1/3|ZFrac1/4|ZFrac1/5|ZFrac1/8|ZFrac1/10|ZInteger|ZInterval|Zoom In|Zoom Out|ZoomFit|ZoomRcl|ZoomStat|ZoomSto|ZPrevious|ZQuadrant1|ZSquare|ZStandard|Z-Test(|ZTrig',
+  'CENTER|Seq',
+].flatMap(group=>group.split('|'))
+
+export const symbolLabels = [
+  '!', '"', '#', '$(', '%', '&', '′', '(', ')', '*row(', '*row+(', '+', ',', '−', '.', '÷', ':', '<', '≤',
+  '=', '≠', '>', '≥', '?', '[', ']', '^', '²', '³', '⁻¹', '(-)', 'ᴇ', 'ʳ', '°', '×', '∛(', 'ˣ√', '√(',
+  'π', 'θ', '→', '{', '}', '∟', 'ΔList(', 'Σ(', 'ᵀ', '10^(', 'e^(', 'n/d', 'Un/d', 'n/d◄►Un/d',
+  '►Dec', '►DMS', '►Eff(', '►F◄D', '►Frac', '►Nom(', '►Polar', '►Rect', 'χ²cdf(', 'χ²pdf(', 'χ²-Test(', 'χ²GOF-Test',
+  'ΣInt(', 'ΣPrn(',
+] as const
