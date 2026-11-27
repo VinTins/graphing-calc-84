@@ -3,7 +3,7 @@ export const modeRows = [
   { key: 'notation', title: 'Notation', choices: ['NORMAL', 'SCI', 'ENG'] },
   { key: 'digits', title: 'Decimals', choices: ['FLOAT', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] },
   { key: 'angle', title: 'Angle', choices: ['RADIAN', 'DEGREE'] },
-  { key: 'graph', title: 'Graph', choices: ['FUNC', 'PAR', 'POL', 'SEQ'] },
+  { key: 'graph', title: 'Graph', choices: ['FUNC', 'PAR', 'POL', 'SEQ', '3D'] },
   { key: 'style', title: 'Plot style', choices: ['THICK', 'DOT-THICK', 'THIN', 'DOT-THIN'] },
   { key: 'plot', title: 'Draw order', choices: ['SEQUENTIAL', 'SIMUL'] },
   { key: 'complex', title: 'Number type', choices: ['REAL', 'a+bi', 're^(θi)'] },

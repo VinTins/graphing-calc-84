@@ -99,8 +99,10 @@ export function createKeypad(container: HTMLElement, press: (id: string) => void
   for (const [row, specs] of keyRows.entries()) {
     for (const [col, spec] of specs.entries()) {
       const button = buttonFor(spec)
-      button.style.gridRow = String(row + 1)
-      button.style.gridColumn = String(col + 1)
+      button.style.setProperty('--key-row',String(row+1))
+      button.style.setProperty('--key-column',String(col+1))
+      button.style.setProperty('--landscape-row',String(row%5+1))
+      button.style.setProperty('--landscape-column',String(col+(row<5?1:7)))
       container.append(button)
     }
     if(row===1) {

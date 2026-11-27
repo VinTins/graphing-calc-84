@@ -7,7 +7,7 @@ import { graphPrompt, plotTools } from './graph-controller'
 import { GraphMath, plotHeight, plotWidth, type Point } from './graph-math'
 import {
   activeWindow, calcForMode, equationLabels, formatFields, graphColors, graphStyles, memoryZoomItems,
-  parameterName, rowForCurve, tableFields, windowFields, zoomItems, type GraphState,
+  parameterName, rowForCurve, surfaceZoomItems, tableFields, windowFields, zoomItems, type GraphState,
 } from './graph-state'
 import { expressionRows } from './mathprint-layout'
 import { menuLabel } from './menus'
@@ -17,6 +17,7 @@ import { angle, D, asReal, real } from './numbers'
 import { buildStatPlot, plotIndices, type PlotSeries } from './stat-plots'
 import type { StatsState } from './stats-state'
 import { inputText } from './tokens'
+import { SurfaceDisplay, traceLabels } from './surface-display'
 
 const background='#102729'
 const text='#e7f5eb'
@@ -48,6 +49,12 @@ interface PlotCache {
 
 export function graphStatus(graph:GraphState,modes:Modes): string {
   const {view,plot}=graph
+  if (modes.graph==='3D') {
+    if (view.panel==='plot') return graph.surface.trace?'3D TRACE '+traceLabels(graph.surface.trace,modes)
+      .map((value,i)=>'xyz'[i]+'='+value).join(' '):'3D GRAPH'
+    if (view.panel==='format') return '3D FORMAT '+(view.column===0?'Shaded':'Wireframe')
+    if (view.panel==='zoom') return '3D ZOOM '+(surfaceZoomItems[view.row]??'')
+  }
   if (view.panel==='plot'&&plot) {
     return graphPrompt(plot,modes.graph) || (plot.result ? plot.result.label+' = '+formatAnswer(plot.result.amount,modes) :
       plot.intent==='trace' ? 'TRACE' : 'GRAPH')
@@ -68,24 +75,29 @@ export function graphStatus(graph:GraphState,modes:Modes): string {
 export class GraphDisplay {
   private cache?: PlotCache
   private scheduled?:PlotCache
+  private readonly surface:SurfaceDisplay
   get pending():boolean {return !!this.cache?.refine}
 
   constructor(private readonly ctx:CanvasRenderingContext2D, private readonly measure:(text:string,size:number)=>number,
-    private readonly onRefine:()=>void) {}
+    private readonly onRefine:()=>void) {this.surface=new SurfaceDisplay(ctx)}
 
   paint(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues): void {
     const panel=graph.view.panel
-    if (panel==='plot') this.plot(graph,modes,memory,stats,matrices)
+    if (modes.graph==='3D'&&panel==='plot') this.surface.paint(graph,modes,memory,matrices,stats)
+    else if (panel==='plot') this.plot(graph,modes,memory,stats,matrices)
     else if (panel==='table'&&modes.split==='GRAPH-TABLE') this.plot(graph,modes,memory,stats,matrices,'table')
     else {
       const titles={equations:'Y=   '+modes.graph,window:'WINDOW',zoom:'ZOOM   MEMORY',
         format:'FORMAT',tableSetup:'TBLSET',table:'TABLE',calc:'CALCULATE',factors:'ZOOM FACTORS',styles:'GRAPH STYLE',tools:'GRAPH TOOLS'}
       this.header(titles[panel],panel==='zoom'?(graph.view.column?'MEMORY':'ZOOM'):undefined)
       if (panel==='equations') this.equations(graph,modes)
-      else if (panel==='zoom') this.menu(graph.view.row,graph.view.column?memoryZoomItems:zoomItems)
+      else if (panel==='zoom') this.menu(graph.view.row,modes.graph==='3D'?surfaceZoomItems:graph.view.column?memoryZoomItems:zoomItems)
       else if (panel==='calc') this.menu(graph.view.row,calcForMode[modes.graph])
       else if (panel==='tools') this.menu(graph.view.row,plotTools)
-      else if (panel==='format') this.format(graph,modes)
+      else if (panel==='format'&&modes.graph==='3D') {
+        this.row(54,'Shaded',graph.view.column===0,graph.surface.wireframe?undefined:'On')
+        this.row(76,'Wireframe',graph.view.column===1,graph.surface.wireframe?'On':undefined)
+      } else if (panel==='format') this.format(graph,modes)
       else if (panel==='table') this.table(graph,modes,memory,stats,matrices,{left:12,top:43,width:296,height:188})
       else this.form(graph,modes,panel)
     }
@@ -149,7 +161,7 @@ export class GraphDisplay {
         this.ctx.fillRect(left,top,width,height-1)
       }
       const brush=graphColors[equation.color]
-      this.label(style.startsWith('dot')?'·':style.startsWith('shade')?'▧':style==='thick'?'━':'─',14,y,{color:brush,bold:true})
+      this.label(modes.graph==='3D'?'▧':style.startsWith('dot')?'·':style.startsWith('shade')?'▧':style==='thick'?'━':'─',14,y,{color:brush,bold:true})
       this.label(names[index]+(equation.enabled?'=':':'),33,y,{color:equation.enabled?accent:muted,size:13,max:55,bold:true})
       this.ctx.save()
       this.ctx.beginPath()
@@ -175,7 +187,7 @@ export class GraphDisplay {
     const style=graph.equations[modes.graph][view.row]
     const specs=panel==='window'?windowFields[modes.graph].map(key=>[key,formatAnswer(window[key],modes)]):
       panel==='factors'?[['XFact',graph.factors[0]],['YFact',graph.factors[1]]]:
-      panel==='styles'?[['Style',graphStyles[style?.style??0]],['Color',String((style?.color??0)+1)]]:
+      panel==='styles'?(modes.graph==='3D'?[['Color',String((style?.color??0)+1)]]:[['Style',graphStyles[style?.style??0]],['Color',String((style?.color??0)+1)]]):
       tableFields.map((key,i)=>[key,i===0?formatAnswer(graph.table.start,modes):
         i===1?formatAnswer(graph.table.step,modes):i===2?graph.table.independent:graph.table.dependent])
     const selected=panel==='styles'?view.column:view.row
@@ -197,7 +209,7 @@ export class GraphDisplay {
     })
     if (panel==='styles') {
       this.ctx.fillStyle=graphColors[style?.color??0]
-      this.ctx.fillRect(222,98,82,4)
+      this.ctx.fillRect(222,modes.graph==='3D'?62:98,82,4)
     }
   }
 

@@ -5,7 +5,7 @@ import { CalcError } from './errors'
 import { centered, EquationError, GraphMath, plotHeight, plotWidth, windowBox, zoomPreset, type Point } from './graph-math'
 import {
   activeWindow, calcForMode, curveForRow, formatFields, graphColors, graphStyles,
-  graphView, memoryZoomItems, parameterName, tableFields, windowFields, zoomItems,
+  graphView, initialSurface, maxSurfaceGrid, memoryZoomItems, parameterName, standardWindow, surfaceZoomItems, tableFields, windowFields, zoomItems,
   type GraphMode, type GraphPanel, type GraphState, type GraphView, type PlotState, type WindowValues,
 } from './graph-state'
 import { menuIndex } from './menus'
@@ -14,6 +14,7 @@ import { buildStatPlot, plotIndices, zoomStatistics } from './stat-plots'
 import type { TestCurve } from './stat-tests'
 import { isStructure, newTemplate, templateSpan, verticalTemplateMove, type Template } from './templates'
 import type { StatsState } from './stats-state'
+import { moveCamera, SurfaceMath } from './surface-math'
 
 type EditKey = { token?: string; template?: Template; prefix?: string[] }
 const charts: Readonly<Record<string,GraphPanel>> = { 'y-equations':'equations',window:'window',zoom:'zoom' }
@@ -53,6 +54,17 @@ export class GraphController {
     return new GraphMath(this.state,modes,{...memory,matrices:matrix.values},stats)
   }
 
+  private get surfaceEngine(): SurfaceMath {
+    const {modes,memory,stats,matrix}=this.store.state
+    return new SurfaceMath(this.state,modes,{...memory,lists:stats.lists,matrices:matrix.values},stats)
+  }
+
+  moveSurface(yaw:number,pitch:number,scale=1):void {
+    if (this.mode!=='3D'||this.store.state.screen.kind!=='graph'||this.view.panel!=='plot') return
+    const current=this.state.surface,next=moveCamera(current,yaw,pitch,scale)
+    if (current.yaw!==next.yaw||current.pitch!==next.pitch||current.zoom!==next.zoom) this.save({surface:next})
+  }
+
   private traces(engine:GraphMath):number[] {
     return [...plotIndices(this.store.state.stats).map(index=>index+10),...engine.curves()]
   }
@@ -64,6 +76,7 @@ export class GraphController {
   }
 
   drawDistribution(shade:NonNullable<StatsState['shade']>):void {
+    if (this.mode==='3D') {this.notice('Choose a 2D graph mode to draw a distribution.');return}
     const window={...this.window,...shadeWindow(shade)}
     const stats={...this.store.state.stats,shade}
     const previous={...this.state.previous,[this.mode]:this.window}
@@ -100,10 +113,12 @@ export class GraphController {
         if (Object.hasOwn(charts,id)) { this.open(charts[id]); return true }
       }
       if (modifier === 'second' && Object.hasOwn(chartSecond,id)) {
+        if (this.mode==='3D' && id!=='zoom') {this.notice('Use TRACE for 3D coordinates.');return true}
         this.open(chartSecond[id]); return true
       }
       if ((modifier==='alpha' || modifier==='lock') && id==='graph') {
-        if (screen.kind==='graph' && this.state.plot) this.open('tools')
+        if (screen.kind==='graph'&&this.mode==='3D'&&this.view.panel==='plot') this.open('format')
+        else if (screen.kind==='graph'&&this.state.plot&&this.mode!=='3D') this.open('tools')
         else this.notice('Open GRAPH to use F5 graph tools.')
         return true
       }
@@ -115,6 +130,7 @@ export class GraphController {
   }
 
   acceptsMenu(): boolean {
+    if (this.mode==='3D') return this.view.panel==='equations'||this.view.panel==='window'
     return this.view.panel==='equations' || this.view.panel==='window' || this.view.panel==='factors' ||
       this.view.panel==='tableSetup' || this.view.panel==='table' || this.view.panel==='plot'
   }
@@ -164,7 +180,7 @@ export class GraphController {
     const previous = this.view
     if (this.store.state.screen.kind==='graph' && previous.panel!==panel && this.isForm(previous.panel)) this.commitForm()
     const view = graphView(panel,{column:panel==='equations'?2:0,...overrides})
-    if (panel==='format') view.column=formatFields[0].values.indexOf(this.state.format.coordinates)
+    if (panel==='format') view.column=this.mode==='3D'?Number(this.state.surface.wireframe):formatFields[0].values.indexOf(this.state.format.coordinates)
     this.save({view},{kind:'graph'})
   }
 
@@ -261,6 +277,10 @@ export class GraphController {
     const {row,column}=this.view
     const equation=this.state.equations[this.mode][row]
     if (!equation || id==='clear' || id==='enter') {this.open('equations',{row,column:0}); return}
+    if (this.mode==='3D') {
+      if (id==='right'||id==='left') this.changeCurve(row,{color:(equation.color+(id==='right'?1:-1)+graphColors.length)%graphColors.length})
+      return
+    }
     if (id==='up'||id==='down') this.editView({column:1-column})
     if (id==='right'||id==='left') {
       const change=id==='right'?1:-1
@@ -312,7 +332,9 @@ export class GraphController {
     const view={...this.view,draft:null,cursor:0}
     if (panel==='window') {
       const field=windowFields[this.mode][row]
-      this.save({windows:{...this.state.windows,[this.mode]:{...this.window,[field]:numeric}},view})
+      if (field==='Grid'&&(!value.isInteger()||value.lt(1)||value.gt(maxSurfaceGrid))) throw new CalcError('WINDOW RANGE',0)
+      this.save({windows:{...this.state.windows,[this.mode]:{...this.window,[field]:numeric}},view,
+        ...(this.mode==='3D'?{surface:{...this.state.surface,trace:null}}:{})})
     } else if (panel==='factors') {
       if (value.lte(1)) throw new CalcError('DOMAIN',0)
       const factors:[string,string]=[...this.state.factors]
@@ -347,6 +369,12 @@ export class GraphController {
 
   private format(id:string): void {
     const {row,column}=this.view
+    if (this.mode==='3D') {
+      if (id==='clear') this.showPlot('free')
+      else if (id==='left'||id==='right'||id==='up'||id==='down') this.editView({column:1-column})
+      else if (id==='enter') this.save({surface:{...this.state.surface,wireframe:column===1}})
+      return
+    }
     const field=formatFields[row]
     if (id==='clear') { this.showPlot('free'); return }
     if (id==='up'||id==='down') {
@@ -366,6 +394,16 @@ export class GraphController {
     if (this.store.state.screen.kind==='graph' && this.isForm(this.view.panel)) this.commitForm()
     const graph=window ? {...this.state,windows:{...this.state.windows,[this.mode]:window}} : this.state
     const {modes,memory,stats,matrix}=this.store.state
+    if (this.mode==='3D') {
+      const math=new SurfaceMath(graph,modes,{...memory,lists:stats.lists,matrices:matrix.values},stats)
+      const curves=math.curves(),middle=Math.floor(math.grid/2)
+      for (const curve of curves) math.trace(curve,middle,middle)
+      const prior=graph.surface.trace
+      const selected=curves[(curves.indexOf(prior?.curve??-1)+1)%curves.length]
+      const trace=intent==='trace'&&selected!==undefined?math.trace(selected,middle,middle):null
+      this.save({windows:graph.windows,surface:{...graph.surface,trace},view:graphView('plot')},{kind:'graph'})
+      return
+    }
     const engine=new GraphMath(graph,modes,{...memory,matrices:matrix.values},stats)
     engine.validateWindow()
     const p=engine.initialParameter()
@@ -398,8 +436,8 @@ export class GraphController {
 
   private zoom(id:string): void {
     const {row,column}=this.view
-    const items=column===0?zoomItems:memoryZoomItems
-    if (id==='left'||id==='right') {this.editView({column:1-column,row:0});return}
+    const items=this.mode==='3D'?surfaceZoomItems:column===0?zoomItems:memoryZoomItems
+    if (id==='left'||id==='right') {if(this.mode!=='3D')this.editView({column:1-column,row:0});return}
     if (id==='clear') {this.back();return}
     if (id==='up'||id==='down') {
       this.editView({row:(row+(id==='up'?-1:1)+items.length)%items.length})
@@ -416,6 +454,14 @@ export class GraphController {
   }
 
   private runZoom(item:string):void {
+    if (this.mode==='3D') {
+      if (!surfaceZoomItems.some(choice=>choice===item)) { this.notice('Use the 3D ZOOM menu.');return }
+      const surface=item==='Reset View'||item==='ZStandard'?{...initialSurface(),wireframe:this.state.surface.wireframe}:
+        moveCamera(this.state.surface,0,0,item==='Zoom In'?1.25:.8)
+      this.showPlot('free',item==='ZStandard'?standardWindow('3D',this.store.state.modes.angle):undefined)
+      this.save({surface:{...surface,trace:null}})
+      return
+    }
     if (item==='ZPrevious'||item==='ZoomRcl') {
       const window=(item==='ZPrevious'?this.state.previous:this.state.zoomMemory)[this.mode]
       if (!window) throw new CalcError('UNDEFINED',0)
@@ -508,6 +554,7 @@ export class GraphController {
   }
 
   private plot(id:string,modifier:Modifier): void {
+    if (this.mode==='3D') {this.surfacePlot(id);return}
     const plot=this.state.plot
     if (!plot) {this.showPlot('free');return}
     if (id==='clear') {
@@ -522,6 +569,19 @@ export class GraphController {
       else this.movePlot(plot,id,modifier)
     } else if (id==='enter') this.takePlot(plot)
     else if (plot.curve<10&&['trace','calculate','result'].includes(plot.intent)) this.editNumeric(id,modifier)
+  }
+
+  private surfacePlot(id:string):void {
+    const surface=this.state.surface,trace=surface.trace
+    if (id==='clear') { if(trace)this.save({surface:{...surface,trace:null}});return }
+    if (id==='add'||id==='subtract') {this.moveSurface(0,0,id==='add'?1.25:.8);return}
+    const dx=id==='right'?1:id==='left'?-1:0,dy=id==='up'?1:id==='down'?-1:0
+    if (!dx&&!dy) return
+    if (!trace) {this.moveSurface(dx*10,dy*10);return}
+    const math=this.surfaceEngine
+    const clamp=(n:number)=>Math.max(0,Math.min(math.grid,n))
+    const next=math.trace(trace.curve,clamp(trace.ix+dx),clamp(trace.iy+dy))
+    this.save({surface:{...surface,trace:next}})
   }
 
   private takePlot(plot:PlotState): void {

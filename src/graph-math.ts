@@ -79,7 +79,7 @@ export class GraphMath {
 
   domain(width = plotWidth(this.modes)): [Decimal,Decimal,Decimal] {
     const w = this.window
-    if (this.mode === 'FUNC') {
+    if (this.mode === 'FUNC'||this.mode==='3D') {
       const min = new D(w.Xmin)
       const max = new D(w.Xmax)
       return [min, max, max.minus(min).div(Math.max(1,width - 1)).times(w.Xres)]

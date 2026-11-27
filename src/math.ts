@@ -723,8 +723,8 @@ function preparePart(tokens:readonly string[]):Part {
   return {tokens:positioned,end:tokens.length}
 }
 
-function allowsComplex(part:Part,memory:MathMemory,modes:Modes,realVariable?:string):boolean {
-  return modes.complex!=='REAL'||part.tokens.some(({token})=>token!==realVariable&&
+function allowsComplex(part:Part,memory:MathMemory,modes:Modes,realVariables:readonly string[]=[]):boolean {
+  return modes.complex!=='REAL'||part.tokens.some(({token})=>!realVariables.includes(token)&&
     (token==='i'||(token==='Ans'?memory.ans:memory.variables[token])?.includes(';')||
       memory.lists?.[token]?.some(value=>value.includes(';'))))
 }
@@ -736,8 +736,16 @@ export function prepareGraphExpression(tokens:readonly string[],memory:MathMemor
     if(result.done)throw new CalcError('DATA TYPE',0)
     return decode(result.value)
   }
-  const part=preparePart(tokens),allowComplex=allowsComplex(part,memory,modes,parameter)
+  const part=preparePart(tokens),allowComplex=allowsComplex(part,memory,modes,[parameter])
   return value=>new Parser(part,memory,{modes,random:new RandomState(memory.seed),reference,allowComplex},{[parameter]:real(value)}).graphExpression()
+}
+
+export function prepareSurfaceExpression(tokens:readonly string[],memory:MathMemory,modes:Modes,reference:GraphReference):
+  (x:typeof zero,y:typeof zero)=>Value {
+  if (tokens.some(token=>token==='→'||conversions.has(token))) throw new CalcError('SYNTAX',0)
+  const part=preparePart(tokens),allowComplex=allowsComplex(part,memory,modes,['X','Y'])
+  return (x,y)=>new Parser(part,memory,{modes,random:new RandomState(memory.seed),reference,allowComplex},
+    {X:real(x),Y:real(y)}).graphExpression()
 }
 
 export function evaluate(

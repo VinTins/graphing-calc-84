@@ -54,6 +54,9 @@ canvas {
   border-radius: 13px;
 }
 
+canvas[data-surface] { touch-action: none; cursor: grab; }
+canvas[data-surface]:active { cursor: grabbing; }
+
 .keypad {
   display: grid;
   grid-template: repeat(10, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr));
@@ -61,6 +64,8 @@ canvas {
   min-height: 0;
   min-width: 0;
 }
+
+.keypad > .key { grid-area: var(--key-row) / var(--key-column); }
 
 .key {
   appearance: none;
@@ -171,15 +176,39 @@ canvas {
   white-space: nowrap;
 }
 
-.rotate-screen { display: none; }
-
-@media (orientation: landscape) and (pointer: coarse) {
-  .calculator { display: none; }
-  .rotate-screen {
-    display: grid;
-    place-items: center;
-    height: 100%;
-    margin: 0;
-    color: #e7f5eb;
+@media (orientation: landscape) {
+  .calculator {
+    width: 100%;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(min(300px, 64%), 54%, 640px);
+    gap: clamp(5px, 1.1vw, 16px);
   }
+
+  .keypad {
+    grid-template: repeat(5, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr)) clamp(2px, 0.7vw, 8px) repeat(5, minmax(0, 1fr));
+    gap: clamp(3px, 1.1dvh, 8px) clamp(2px, 0.45vw, 6px);
+  }
+
+  .keypad > .key {
+    grid-area: var(--landscape-row) / var(--landscape-column);
+    grid-template-rows: minmax(0, 0.4fr) minmax(0, 0.6fr);
+  }
+  .keypad > .key .legends {
+    display: grid;
+    grid-template-rows: auto auto;
+    align-content: end;
+    gap: 1px;
+    padding: 0 1px 2px;
+    font-size: clamp(6px, 1.02vw, 11px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .legend-second { justify-self: start; }
+  .legend-alpha { justify-self: end; }
+  .keypad > .key .cap {
+    border-radius: 5px;
+    font-size: clamp(7px, 1.12vw, 16px);
+  }
+  .keypad > :is(.key-number, .key-operator) .cap { font-size: clamp(11px, 2.15vw, 22px); }
+  .key-arrow .cap { font-size: clamp(10px, 4dvh, 18px); }
 }

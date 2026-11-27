@@ -4,6 +4,7 @@ import { Display } from './display'
 import { createKeypad } from './keypad'
 import { openPersistence, type Persistence } from './persistence'
 import { MAX_PROGRAM_FILE_BYTES,ProgramFileError,readProgramFile } from './program-file'
+import { bindSurfaceGestures } from './surface-gestures'
 import { offerUpdates } from './updates'
 import './style.css'
 
@@ -44,6 +45,7 @@ const calculator = new Calculator(store, {
 const display = new Display(canvas, readout, store, () => calculator.modifier,()=>calculator.casStatus)
 store.subscribe(() => display.refresh())
 display.refresh()
+bindSurfaceGestures(canvas,(yaw,pitch,scale)=>calculator.moveSurface(yaw,pitch,scale))
 
 void start()
 

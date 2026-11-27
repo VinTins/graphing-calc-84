@@ -21,6 +21,7 @@ import { solverStatus } from './solver-controller'
 import { paintSolver } from './solver-display'
 import { StatsDisplay, statsStatus } from './stats-display'
 import { inputText } from './tokens'
+import { traceLabels } from './surface-display'
 
 const WIDTH = 320
 const HEIGHT = 240
@@ -104,6 +105,7 @@ export class Display {
     const ctx = this.context
     ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
     const { home, screen, modes, graph, memory, stats, matrix,solver,program } = this.store.state
+    this.canvas.toggleAttribute('data-surface',modes.graph==='3D'&&screen.kind==='graph'&&graph.view.panel==='plot')
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     this.syncReadout(home, screen, modes)
@@ -126,7 +128,7 @@ export class Display {
       if(this.lastCasStatus==='Calculating…')this.menuLine(2,'ON to cancel')
       return
     }
-    const horizontal = modes.split === 'HORIZONTAL' && graph.view.panel === 'plot' && graph.plot
+    const horizontal = modes.graph!=='3D' && modes.split === 'HORIZONTAL' && graph.view.panel === 'plot' && graph.plot
     if (horizontal && (screen.kind === 'home' || screen.kind === 'graph')) {
       this.graphDisplay.paintHorizontalHome(graph, modes, memory, stats, matrix.values, screen.kind === 'graph')
       this.paintDrawing(graph,modes,program)
@@ -136,8 +138,8 @@ export class Display {
     if (screen.kind === 'graph'||screen.kind==='drawPen') {
       this.graphDisplay.paint(screen.kind==='drawPen'?{...graph,view:graphView('plot')}:graph,modes,memory,stats,matrix.values)
       if(screen.kind==='drawPen'||graph.view.panel==='plot'||(graph.view.panel==='table'&&modes.split==='GRAPH-TABLE')) {
-        this.paintDrawing(graph,modes,program,screen.kind==='drawPen'?screen:undefined)
-        this.canvas.dataset.graphResolution=this.graphDisplay.pending?'preview':'full'
+        if (modes.graph!=='3D') this.paintDrawing(graph,modes,program,screen.kind==='drawPen'?screen:undefined)
+        this.canvas.dataset.graphResolution=modes.graph!=='3D'&&this.graphDisplay.pending?'preview':'full'
       } else delete this.canvas.dataset.graphResolution
       return
     }
@@ -276,6 +278,9 @@ export class Display {
     const previous = home.transcript.length > home.hiddenBefore ? home.transcript.at(-1) : undefined
     const input = inputText(home.input)
     const result = previous ? previous.shown ?? formatAnswer(previous.result) : ''
+    const graph=this.store.state.graph
+    const surface=screen.kind==='graph'&&modes.graph==='3D'&&graph.view.panel==='plot'?graph.surface:undefined
+    const surfaceValues=surface?.trace?traceLabels(surface.trace,modes):undefined
     if(this.lastCasStatus)status=this.lastCasStatus
     const text = [status, input ? 'Input ' + input : '', result ? 'Answer ' + result : ''].filter(Boolean).join('. ')
     if (this.readout.textContent !== text) this.readout.textContent = text
@@ -287,10 +292,14 @@ export class Display {
       programOutput: run?.lines.filter(Boolean).join('\n')??'',
       programState: run?runtimeStatus(run):'',
       catalogItem:screen.kind==='catalog'?catalogFor(screen.cas)[screen.selected].label:'',
-      graphPanel: screen.kind === 'graph' ? this.store.state.graph.view.panel : '',
-      graphX: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.x,modes) : '',
-      graphY: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.y,modes) : '',
-      graphResult: screen.kind === 'graph' && this.store.state.graph.plot?.result ? formatAnswer(this.store.state.graph.plot.result.amount,modes) : '',
+      graphPanel: screen.kind === 'graph' ? graph.view.panel : '',
+      graphMode:modes.graph,
+      graphX: modes.graph==='3D'?surfaceValues?.[0]??'':screen.kind === 'graph' && graph.plot?.visible ? formatAnswer(graph.plot.x,modes) : '',
+      graphY: modes.graph==='3D'?surfaceValues?.[1]??'':screen.kind === 'graph' && graph.plot?.visible ? formatAnswer(graph.plot.y,modes) : '',
+      graphZ:surfaceValues?.[2]??'',
+      graphResult:modes.graph!=='3D' && screen.kind === 'graph' && graph.plot?.result ? formatAnswer(graph.plot.result.amount,modes) : '',
+      surfaceYaw:surface?String(surface.yaw):'',surfacePitch:surface?String(surface.pitch):'',surfaceZoom:surface?String(surface.zoom):'',
+      surfaceStyle:surface?(surface.wireframe?'wireframe':'shaded'):'',
       graphCell: screen.kind === 'graph' && this.store.state.graph.view.panel==='table' ? this.selectedGraphCell(modes) : '',
       statPanel: screen.kind==='stats'?this.store.state.stats.view.panel:'',
       statResult: this.store.state.stats.result?.values.map(([key,value])=>`${key}=${formatAnswer(value,modes)}`).join(' ')??'',

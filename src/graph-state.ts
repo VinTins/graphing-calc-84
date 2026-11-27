@@ -6,12 +6,13 @@ import { validStructures } from './templates'
 import { isToken } from './tokens'
 
 export type GraphMode = Modes['graph']
-export const graphModes = ['FUNC', 'PAR', 'POL', 'SEQ'] as const
+export const graphModes = ['FUNC', 'PAR', 'POL', 'SEQ', '3D'] as const
 export const equationLabels: Readonly<Record<GraphMode, readonly string[]>> = {
   FUNC: Array.from('1234567890', i => 'Y' + i),
   PAR: Array.from({ length: 6 }, (_, i) => ['X' + (i + 1) + 'T', 'Y' + (i + 1) + 'T']).flat(),
   POL: Array.from({ length: 6 }, (_, i) => 'r' + (i + 1)),
   SEQ: ['u(n)', 'u(nMin)', 'v(n)', 'v(nMin)', 'w(n)', 'w(nMin)'],
+  '3D': Array.from('123456789', i => 'z' + i),
 }
 export const graphColors = ['#72b9ff', '#ff828a', '#60dfad', '#e7be63', '#dda0fc', '#f59a68', '#ecf0f0'] as const
 export const graphStyles = ['thin', 'thick', 'shade↑', 'shade↓', 'path', 'animate', 'dot', 'dot-thick'] as const
@@ -30,7 +31,10 @@ export const windowFields: Readonly<Record<GraphMode, readonly string[]>> = {
   PAR: ['Tmin', 'Tmax', 'Tstep', ...axesFields],
   POL: ['θmin', 'θmax', 'θstep', ...axesFields],
   SEQ: ['nMin', 'nMax', 'PlotStart', 'PlotStep', ...axesFields],
+  '3D': ['Xmin','Xmax','Ymin','Ymax','Zmin','Zmax','Grid'],
 }
+export const maxSurfaceGrid = 64
+export const surfaceZoomItems = ['Zoom In','Zoom Out','Reset View','ZStandard'] as const
 export const tableFields = ['TblStart', 'ΔTbl', 'Indpnt', 'Depend'] as const
 export const zoomItems = ['ZBox','Zoom In','Zoom Out','ZDecimal','ZSquare','ZStandard','ZTrig','ZInteger','ZoomStat','ZoomFit'] as const
 export const memoryZoomItems = ['ZPrevious','ZoomSto','ZoomRcl','SetFactors'] as const
@@ -58,6 +62,7 @@ export const calcForMode: Readonly<Record<GraphMode, readonly CalcAction[]>> = {
   PAR: ['value','dy/dx','dy/dt','dx/dt'],
   POL: ['value','dy/dx','dr/dθ'],
   SEQ: ['value'],
+  '3D': [],
 }
 
 export const panels = ['equations','window','zoom','format','tableSetup','table','plot','calc','factors','styles','tools'] as const
@@ -106,7 +111,12 @@ export interface GraphState {
   sequenceOffset: number
   view: GraphView
   plot: PlotState | null
+  surface: SurfaceView
 }
+
+export interface SurfaceTrace { curve:number; ix:number; iy:number; x:string; y:string; z:string|null }
+export interface SurfaceView { yaw:number; pitch:number; zoom:number; wireframe:boolean; trace:SurfaceTrace|null }
+export const initialSurface = (): SurfaceView => ({yaw:20,pitch:20,zoom:1,wireframe:false,trace:null})
 
 export function graphView(panel: GraphPanel, overrides: Partial<GraphView> = {}): GraphView {
   return { panel, row:0, column:0, cursor:0, draft:null, ...overrides }
@@ -123,24 +133,28 @@ export function standardWindow(mode: GraphMode, angle: Modes['angle']): WindowVa
     window[p + 'step'] = turn.div(48).toString()
   }
   if (mode === 'SEQ') Object.assign(window, { nMin:'1', nMax:'10', PlotStart:'1', PlotStep:'1' })
+  if (mode === '3D') Object.assign(window, { Zmin:'-10', Zmax:'10', Grid:'20', Xres:'1' })
   return window
 }
 
 export function activeWindow(graph: GraphState, modes: Modes): WindowValues {
+  if (modes.graph === '3D') return {...standardWindow('3D',modes.angle),...graph.windows['3D']}
   return graph.windows[modes.graph] ?? standardWindow(modes.graph, modes.angle)
 }
 
+export function blankEquations(mode:GraphMode):Equation[] {
+  return equationLabels[mode].map((_,row)=>({tokens:[],enabled:true,style:0,color:curveForRow(mode,row)%graphColors.length}))
+}
+
 export const initialGraph = (): GraphState => ({
-  equations: Object.fromEntries(graphModes.map(mode => [mode, equationLabels[mode].map((_, row): Equation => ({
-    tokens: [], enabled: true, style:0, color:(curveForRow(mode, row) % graphColors.length),
-  }))])) as Record<GraphMode, Equation[]>,
+  equations: Object.fromEntries(graphModes.map(mode => [mode, blankEquations(mode)])) as Record<GraphMode, Equation[]>,
   windows: {}, previous: {}, zoomMemory:{}, factors:['4','4'],
   format: {
     coordinates:'RectGC', coordVisible:'CoordOn', grid:'GridOff', gridColor:'Gray', axes:'Light',
     labels:'LabelOff', expressions:'ExprOn', border:'Gray', background:'Off', asymptotes:'On', sequence:'Time',
   },
   table: { start:'0', step:'1', independent:'Auto', dependent:'Auto', manual:[], revealed:[] },
-  view: graphView('equations'), plot:null, sequenceOffset:0,
+  view: graphView('equations'), plot:null, sequenceOffset:0, surface:initialSurface(),
 })
 
 export const grouped = (mode: GraphMode): boolean => mode === 'PAR' || mode === 'SEQ'
@@ -148,7 +162,7 @@ export const curveForRow = (mode: GraphMode, row: number): number => grouped(mod
 export const rowForCurve = (mode: GraphMode, curve: number): number => grouped(mode) ? curve * 2 : curve
 export const curveName = (mode: GraphMode, curve: number): string =>
   mode === 'PAR' ? 'X/Y' + (curve + 1) + 'T' : equationLabels[mode][rowForCurve(mode,curve)] ?? ''
-export const parameterName: Readonly<Record<GraphMode,string>> = { FUNC:'X',PAR:'T',POL:'θ',SEQ:'n' }
+export const parameterName: Readonly<Record<GraphMode,string>> = { FUNC:'X',PAR:'T',POL:'θ',SEQ:'n','3D':'X' }
 
 export function enabledCurves(graph: GraphState, mode: GraphMode): number[] {
   const equations = graph.equations[mode]
@@ -194,8 +208,24 @@ function windowMap(value: unknown): GraphState['windows'] {
   return Object.fromEntries(Object.entries(record(value)).map(([name, saved]) => {
     const mode = choice(name, graphModes)
     const values = record(saved)
-    return [mode, Object.fromEntries(windowFields[mode].map(key => [key, savedReal(values[key])]))]
+    const window=Object.fromEntries(windowFields[mode].map(key => [key, savedReal(values[key])]))
+    if (mode==='3D' && (!new D(window.Grid).isInteger()||new D(window.Grid).lt(1)||new D(window.Grid).gt(maxSurfaceGrid)))
+      throw new Error('Invalid saved surface grid.')
+    return [mode,window]
   }))
+}
+
+function readSurface(value:unknown):SurfaceView {
+  const data=record(value)
+  const finite=(value:unknown,min:number,max:number) => {
+    if (typeof value!=='number'||!Number.isFinite(value)||value<min||value>max) throw new Error('Invalid saved surface camera.')
+    return value
+  }
+  if (typeof data.wireframe!=='boolean') throw new Error('Invalid saved surface style.')
+  const point=data.trace===null?null:record(data.trace)
+  return {yaw:finite(data.yaw,0,360),pitch:finite(data.pitch,-89,89),zoom:finite(data.zoom,.25,8),wireframe:data.wireframe,
+    trace:point&&{curve:savedIndex(point.curve,0,8),ix:savedIndex(point.ix,0,maxSurfaceGrid),iy:savedIndex(point.iy,0,maxSurfaceGrid),
+      x:savedReal(point.x),y:savedReal(point.y),z:point.z===null?null:savedReal(point.z)}}
 }
 
 function pair(value: unknown): [string,string] {
@@ -268,7 +298,7 @@ export const graphSlice: Slice<GraphState> = {
       format:Object.fromEntries(formatFields.map(field => [field.key, choice(format[field.key], field.values)])) as GraphFormat,
       table:{start:savedReal(table.start),step:savedReal(table.step),independent:choice(table.independent,['Auto','Ask']),
         dependent:choice(table.dependent,['Auto','Ask']), manual:savedArray(table.manual).map(savedReal), revealed:[...revealed]},
-      view:readView(data.view), plot:readPlot(data.plot),sequenceOffset:savedIndex(data.sequenceOffset,0,2),
+      view:readView(data.view), plot:readPlot(data.plot),sequenceOffset:savedIndex(data.sequenceOffset,0,2),surface:readSurface(data.surface),
     }
   },
 }

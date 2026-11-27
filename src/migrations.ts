@@ -1,4 +1,4 @@
-import { initialGraph } from './graph-state'
+import { blankEquations, initialGraph, initialSurface } from './graph-state'
 import { record, type RecordValue } from './state-values'
 export { record } from './state-values'
 
@@ -13,7 +13,7 @@ import { initialCas } from './cas-state'
 import { migrateCasCatalogSelection } from './catalog'
 import { casTabs } from './cas-commands'
 
-export const SCHEMA_VERSION = 12
+export const SCHEMA_VERSION = 13
 
 export interface SavedState {
   schemaVersion: number
@@ -93,6 +93,18 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
     if (screen.kind==='menu'&&screen.group==='cas'&&screen.tab===2)
       next={...screen,tab:Object.keys(casTabs).indexOf('OTHER')}
     return {schemaVersion:12,slices:{...slices,modes:{...record(slices.modes),wordSize:'32-bit'},screen:next}}
+  },
+  12(previous) {
+    const slices=record(previous.slices),program=record(slices.program)
+    const upgradeGraph=(value:unknown) => {
+      const graph=record(value)
+      return {...graph,equations:{...record(graph.equations),'3D':blankEquations('3D')},surface:initialSurface()}
+    }
+    const graphDatabases=Object.fromEntries(Object.entries(record(program.graphDatabases)).map(([name,value])=>{
+      const database=record(value)
+      return [name,{...database,graph:upgradeGraph(database.graph)}]
+    }))
+    return {schemaVersion:13,slices:{...slices,graph:upgradeGraph(slices.graph),program:{...program,graphDatabases}}}
   },
 }
 

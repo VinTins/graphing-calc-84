@@ -125,3 +125,10 @@ Turn **CAS** on and press **APPS**. The engineering commands are also in **CATAL
 - **ENG → ►Polar** converts a result to magnitude and phase, such as `5∠53.13010235°` in Degree mode. **ENG → par(** combines two or more parallel resistances.
 - **UNITS** inserts prefixed units and `►`. For `5_ft►_m`, type `5`, choose `_ft`, choose `►Unit`, then choose `_m` and press **ENTER**. Compound targets use arithmetic keys, as in `_m/_s²`. For temperatures, use **ENG → tmpCnv(** for a value or **ΔtmpCnv(** for a difference.
 - **CONST** inserts the eight physical constants with their SI units. For example, `_c` is the speed of light and `_q` is the elementary charge. The vacuum permittivity and permeability entries use the 2022 CODATA values. [BIPM SI definitions](https://www.bipm.org/en/measurement-units/) · [NIST CODATA table](https://physics.nist.gov/cuu/pdf/all.pdf)
+
+## M11 3D graphing and landscape
+
+- Choose **MODE → Graph → 3D**. Open **Y=** to enter `z1`–`z9` as functions of `X` and `Y`. Use **X,T,θ,n** for `X` and **ALPHA → 1** for `Y`.
+- **WINDOW** sets the x, y, and z bounds and the grid. The default is 20 × 20 cells. Open **GRAPH**, then drag or use the arrows to rotate and pinch or press **+** and **−** to zoom.
+- **2nd → ZOOM (FORMAT)** switches between shaded and wireframe surfaces. Press **TRACE** to start in the middle of the grid and use the arrows to move one cell at a time. Press **TRACE** again to select the next enabled surface.
+- In landscape, the screen moves to the left and all keys fit into two groups on the right. Rotating preserves the open menu, current input, and graph. The 3D equations, window, camera, and trace are included in backups and restored offline.

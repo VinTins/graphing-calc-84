@@ -69,7 +69,7 @@ const joinsAns = new Set([
 const shortcutKeys: Readonly<Record<string, MenuGroup>> = {
   'y-equations': 'frac', window: 'func', zoom: 'mtrx', trace: 'yvar',
 }
-const graphVariables = { FUNC: 'X', PAR: 'T', POL: 'θ', SEQ: 'n' }
+const graphVariables = { FUNC: 'X', PAR: 'T', POL: 'θ', SEQ: 'n', '3D':'X' }
 
 export class Calculator {
   modifier: Modifier = 'normal'
@@ -119,6 +119,7 @@ export class Calculator {
   }
   restoreCas():void {this.symbolic.restored()}
   get casStatus():string {return this.symbolic.status}
+  moveSurface(yaw:number,pitch:number,scale:number):void {this.graph.moveSurface(yaw,pitch,scale)}
 
   importProgram({name,lines}:ProgramFile):void {
     const {program}=this.store.state
@@ -555,7 +556,7 @@ export class Calculator {
 
   private currentYvars(group: MenuGroup): MenuGroup {
     if (group !== 'yvar') return group
-    return ({FUNC:'yvar',PAR:'ypar',POL:'ypolar',SEQ:'ysequence'} as const)[this.store.state.modes.graph]
+    return ({FUNC:'yvar',PAR:'ypar',POL:'ypolar',SEQ:'ysequence','3D':'yvar'} as const)[this.store.state.modes.graph]
   }
 
   private graphMenu(id: string, modifier: Modifier): boolean {

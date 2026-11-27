@@ -45,7 +45,7 @@ test('precache serves a full offline reopen with saved editing state', async ({ 
   await open(page)
   const manifest = await (await page.request.get(base + 'manifest.json')).json()
   expect(manifest).toMatchObject({
-    name: 'Graphing Calc 84', display: 'standalone', orientation: 'portrait', theme_color: '#1a1a1a',
+    name: 'Graphing Calc 84', display: 'standalone', orientation: 'any', theme_color: '#1a1a1a',
   })
   expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(['192x192', '512x512'])
   const links = await page.evaluate(async () => {
@@ -193,10 +193,11 @@ test('small portrait canvas stays 4:3 and arrow keys repeat on hold', async ({ p
   await expect(readout(page)).toHaveAttribute('data-cursor', '2')
 
   await page.setViewportSize({ width: 568, height: 320 })
-  await expect(page.getByText('Rotate your phone to portrait.')).toBeVisible()
-  await expect(key(page, 'enter')).toBeHidden()
+  await expect(key(page, 'enter')).toBeVisible()
+  await expect(readout(page)).toHaveAttribute('data-cursor', '2')
   await page.setViewportSize({ width: 320, height: 568 })
   await expect(key(page, 'enter')).toBeVisible()
+  await expect(readout(page)).toHaveAttribute('data-cursor', '2')
 })
 
 test('a waiting worker reloads only the tab that accepts the update', async ({ page, context }) => {
