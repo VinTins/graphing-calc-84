@@ -102,7 +102,7 @@ export class CasController {
         for (const name of input.parameters??[]) bindings.delete(name)
         if (input.parameters && input.assignment) bindings.delete(input.assignment)
         const reply = await this.client.request({ expression:input.expression, degrees:modes.angle==='DEGREE',
-          numeric:!input.parameters,numericSolve:input.numericSolve,bindings:[...bindings.values()] })
+          numeric:!input.parameters,numericSolve:input.numericSolve,preserveForm:input.preserveForm,bindings:[...bindings.values()] })
         if (generation!==this.generation) return
         this.warmed = true
         raw = reply.result

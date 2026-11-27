@@ -20,6 +20,23 @@ function text(expression) {
   return JSON.parse(value).replace(/\b(?:list|matrix|seq)(?=\[)/gu, '')
 }
 
+function simplifyResult(result) {
+  if (/^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+|\/\d+)?|[+-]?infinity|undef)$/u.test(result)) return result
+  // Prefer compact MathPrint forms, including a superscript over a repeated factor.
+  const size = expression => expression.replace(/\^\d+/gu, '^').length
+  const prefer = operation => {
+    try {
+      const candidate = text(operation + '(gc_cas_result)')
+      if (candidate !== 'undef' && size(candidate) < size(result)) result = candidate
+    } catch {
+      // Giac may be unable to rewrite some evaluated objects.
+    }
+  }
+  prefer('regroup')
+  if (/\/|\b[a-z][a-z_]+\(/u.test(result)) prefer('simplify')
+  return result
+}
+
 self.onmessage = async ({ data }) => {
   const { id, request } = data
   try {
@@ -37,8 +54,9 @@ self.onmessage = async ({ data }) => {
       evaluateGiac(name + ':=' + value)
       installed.push(name)
     }
-    let result = text(request.expression)
+    let result = text('gc_cas_result:=(' + request.expression + ')')
     if (request.numericSolve && result.startsWith('[')) result = result.slice(1, -1).split(',')[0] || '[]'
+    if (!request.preserveForm && !request.numericSolve) result = simplifyResult(result)
     const approximate = request.numeric && result !== 'undef' ? text('evalf(' + result + ')') : undefined
     self.postMessage({ id, result, approximate })
   } catch {

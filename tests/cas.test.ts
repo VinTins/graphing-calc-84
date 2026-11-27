@@ -44,6 +44,12 @@ describe('CAS expression adapter',()=>{
     expect(compile(['cas:exact','.','2','5',')'],'APPROX').expression).toBe('exact(.25)')
   })
 
+  it('keeps a requested factor or partial-fraction form while simplifying surrounding arithmetic',()=>{
+    expect(compile(['cas:factor','X','²','-','1',')']).preserveForm).toBe(true)
+    expect(compile(['cas:propFrac','1','÷','X',')','cas:►Approx']).preserveForm).toBe(true)
+    expect(compile(['cas:factor','X','²','-','1',')','+','1']).preserveForm).toBe(false)
+  })
+
   it('passes systems and function definitions, with named solutions and deletion',()=>{
     expect(compile(['cas:Solve system','{','X','+','Y','=','3',',','X','-','Y','=','1','}',',','{','X',',','Y','}',')'])).
       toMatchObject({expression:'solve([x+y=3,x-y=1],[x,y])',solutions:['x','y']})

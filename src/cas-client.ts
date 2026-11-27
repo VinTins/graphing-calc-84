@@ -6,6 +6,7 @@ export interface CasRequest {
   degrees: boolean
   numeric: boolean
   numericSolve?: boolean
+  preserveForm?: boolean
   bindings: CasBinding[]
 }
 export interface CasReply { result?: string; approximate?: string; engine?: string }

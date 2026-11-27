@@ -11,6 +11,7 @@ export interface CasInput {
   remove?: string[]
   solutions?: string[]
   numericSolve?: true
+  preserveForm?: boolean
 }
 
 function split(tokens: readonly string[], operator: string): number {
@@ -182,5 +183,9 @@ export function compileCas(source: readonly string[], ans: string, functions: Re
   if (mode === 'APPROX' && !parameters && first!=='cas:exact') expression = 'evalf(' + expression + ')'
   if (expression.length > 8192) throw new CalcError('MEMORY',0)
   if (!isCasExpression(expression)) throw new CalcError('SYNTAX',0)
-  return { expression, assignment, parameters, solutions }
+  const body = expressionTokens.slice(1, expressionTokens.at(-1) === 'cas:►Approx' ? -1 : undefined)
+  const end = split(body, ')')
+  const preserveForm = ['cas:factor','cas:cFactor','cas:expand','cas:propFrac','cas:comDenom','cas:taylor'].includes(first) &&
+    (end < 0 || end === body.length - 1)
+  return { expression, assignment, parameters, solutions, preserveForm }
 }

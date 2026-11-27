@@ -68,32 +68,51 @@ test('uses the algebra tabs and renders real, complex, and systems solutions',as
   await expect(read(page)).toHaveAttribute('data-answer',/^\(x[+-]1\)\*\(x[+-]1\)$/u)
 })
 
+test('automatically simplifies arithmetic and trigonometric identities on the keypad',async({page})=>{
+  await open(page)
+  await mode(page,'cas',1)
+  const cases = [
+    [['2','variable','add','3','variable'], '5*x'],
+    [['variable','multiply','variable'], 'x^2'],
+    [['variable','add','variable','add','variable'], '3*x'],
+    [['open','variable','add','1','close','add','open','variable','add','1','close'], '2*x+2'],
+    [['sin','variable','close','square','add','cos','variable','close','square'], '1'],
+  ] as const
+  for (const [keys, answer] of cases) {
+    await press(page,...keys,'enter')
+    await expect(read(page)).toHaveAttribute('data-answer',answer)
+  }
+  await mode(page,'exactApprox',2)
+  await press(page,'2','variable','add','3','variable','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','5.0*x')
+})
+
 test('checks the CAS command results and algebraic equivalence in the shipped Giac worker',async({page})=>{
   await open(page)
   const answers=await page.evaluate(async()=>{
     const worker=new Worker('cas/worker.js')
     let id=0
-    const run=(expression:string):Promise<string>=>new Promise((resolve,reject)=>{
+    const run=(expression:string,preserveForm=false):Promise<string>=>new Promise((resolve,reject)=>{
       worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data.result)
       worker.onerror=reject
-      worker.postMessage({id:++id,request:{expression,degrees:false,numeric:false,bindings:[]}})
+      worker.postMessage({id:++id,request:{expression,degrees:false,numeric:false,bindings:[],preserveForm}})
     })
     try {
-      const factor=await run('factor(x^2-5*x+6)'),expanded=await run('expand((x+1)^2)')
+      const factor=await run('factor(x^2-5*x+6)',true),expanded=await run('expand((x+1)^2)',true)
       const sameFactor=await run('normal(('+factor+')-(x-2)*(x-3))')
       const sameExpansion=await run('normal(('+expanded+')-(x^2+2*x+1))')
       return {
         factor,expanded,sameFactor,sameExpansion,
-        complexFactor:await run('cfactor(x^2+1)'),
+        complexFactor:await run('cfactor(x^2+1)',true),
         simplified:await run('simplify((x^2-1)/(x-1))'),
-        partial:await run('propfrac((x^2+1)/(x-1))'),
-        denominator:await run('comDenom(1/x+1/(x+1))'),
+        partial:await run('propfrac((x^2+1)/(x-1))',true),
+        denominator:await run('comDenom(1/x+1/(x+1))',true),
         zeros:await run('zeros(x^2-1,x)'),
         integral:await run('normal(integrate(2*x,x))'),
         limit:await run('limit(sin(x)/x,x,0)'),
         sum:await run('sum(x,x,1,4)'),
         product:await run('product(x,x,1,4)'),
-        taylor:await run('taylor(exp(x),x,3,0)'),
+        taylor:await run('taylor(exp(x),x,3,0)',true),
         ode:await run('desolve(diff(y(x),x)=y(x),y(x))'),
         length:await run('arclen(x,x,0,1)'),
       }
