@@ -59,7 +59,11 @@ export async function openPersistence(store: PersistableStore, options: SaveOpti
     if (savedRevision === revision) return Promise.resolve(true)
     if (pending?.revision === revision) return pending.result
     const writing = revision
-    const result = db.put('data', store.snapshot(), 'snapshot').then(
+    const transaction = db.transaction('data', 'readwrite')
+    const write = transaction.store.put(store.snapshot(), 'snapshot')
+    // Start committing before a pagehide listener returns and the page can freeze.
+    transaction.commit?.()
+    const result = Promise.all([write, transaction.done]).then(
       () => {
         savedRevision = Math.max(savedRevision, writing)
         return true
