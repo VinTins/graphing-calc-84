@@ -18,11 +18,12 @@
         <button id="update" class="banner update" hidden type="button">Update available – tap to reload</button>
         <div id="notice" class="banner notice" hidden role="status"></div>
       </div>
-      <div class="keypad" aria-label="Calculator keys"></div>
+      <div class="keypad" role="group" aria-label="Calculator keys"></div>
       <output id="readout" class="visually-hidden" aria-live="polite"></output>
     </main>
     <p class="rotate-screen">Rotate your phone to portrait.</p>
     <input id="restore-file" type="file" accept="application/json,.json" hidden />
+    <input id="program-file" type="file" accept=".8xp,application/octet-stream" hidden />
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

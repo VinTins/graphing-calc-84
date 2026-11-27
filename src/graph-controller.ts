@@ -407,6 +407,15 @@ export class GraphController {
     }
     const item=items[id==='enter'?row:menuIndex(id)]
     if (!item) return
+    this.selectZoom(item)
+  }
+
+  selectZoom(item:string):void {
+    try {this.runZoom(item)}
+    catch(error) {this.fail(error)}
+  }
+
+  private runZoom(item:string):void {
     if (item==='ZPrevious'||item==='ZoomRcl') {
       const window=(item==='ZPrevious'?this.state.previous:this.state.zoomMemory)[this.mode]
       if (!window) throw new CalcError('UNDEFINED',0)

@@ -3,10 +3,9 @@ type Layer = 'normal' | 'second' | 'alpha'
 
 export const deferredKeys: Readonly<Record<Layer, Readonly<Partial<Record<string, DeferredMilestone>>>>> = {
   normal: {
-    apps: 7, vars: 7,
   },
   second: {
-    variable: 7, program: 7, store: 7,
+    variable: 7, store: 7,
   },
   alpha: {},
 }
@@ -14,3 +13,5 @@ export const deferredKeys: Readonly<Record<Layer, Readonly<Partial<Record<string
 export function unavailableMessage(milestone: DeferredMilestone): string {
   return 'NOT YET AVAILABLE – coming in M' + milestone
 }
+
+export const unsupportedMessage='This command is unavailable in the web app.'

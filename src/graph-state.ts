@@ -103,6 +103,7 @@ export interface GraphState {
   factors: [string, string]
   format: GraphFormat
   table: TableState
+  sequenceOffset: number
   view: GraphView
   plot: PlotState | null
 }
@@ -139,7 +140,7 @@ export const initialGraph = (): GraphState => ({
     labels:'LabelOff', expressions:'ExprOn', border:'Gray', background:'Off', asymptotes:'On', sequence:'Time',
   },
   table: { start:'0', step:'1', independent:'Auto', dependent:'Auto', manual:[], revealed:[] },
-  view: graphView('equations'), plot:null,
+  view: graphView('equations'), plot:null, sequenceOffset:0,
 })
 
 export const grouped = (mode: GraphMode): boolean => mode === 'PAR' || mode === 'SEQ'
@@ -267,7 +268,7 @@ export const graphSlice: Slice<GraphState> = {
       format:Object.fromEntries(formatFields.map(field => [field.key, choice(format[field.key], field.values)])) as GraphFormat,
       table:{start:savedReal(table.start),step:savedReal(table.step),independent:choice(table.independent,['Auto','Ask']),
         dependent:choice(table.dependent,['Auto','Ask']), manual:savedArray(table.manual).map(savedReal), revealed:[...revealed]},
-      view:readView(data.view), plot:readPlot(data.plot),
+      view:readView(data.view), plot:readPlot(data.plot),sequenceOffset:savedIndex(data.sequenceOffset,0,2),
     }
   },
 }

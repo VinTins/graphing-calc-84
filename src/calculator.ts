@@ -1,5 +1,8 @@
-import { deferredKeys, unavailableMessage } from './availability'
+import { deferredKeys, unavailableMessage,unsupportedMessage } from './availability'
+import { archivedValues } from './archive'
 import { BasicExpression,needsBasicExpression } from './basic-expression'
+import { applyCalculatorCommand } from './calculator-commands'
+import { catalogZooms } from './catalog-commands'
 import { catalogItems,catalogJump,catalogRows } from './catalog'
 import { type CalculatorStore, type HomeState, type Screen, CALCULATION_LIMIT, HISTORY_LIMIT } from './calculator-state'
 import { changeClock, clockDraft, clockLabels, storeClock } from './clock'
@@ -8,21 +11,26 @@ import { formatAnswer } from './format'
 import { keys } from './keys'
 import { GraphController } from './graph-controller'
 import { GraphMath } from './graph-math'
+import { activeWindow,graphView } from './graph-state'
 import { isMatrixName, matrixTranspose } from './matrix-catalog'
 import { MatrixController } from './matrix-controller'
 import { matrixLiteral } from './matrix-state'
 import { evaluate } from './math'
 import { menus, itemsForMenu, menuIndex, type MenuGroup } from './menus'
 import { modeRowCount, modeRows, selectedModeColumn } from './modes'
-import { decode, isMatrix, type Scalar, type Value } from './numbers'
+import { D,decode, isMatrix, type Scalar, type Value } from './numbers'
 import { newWizard, sampler } from './probability-wizard'
-import { ProgramController } from './program-controller'
+import { ProgramController,programNames } from './program-controller'
 import { stringLiteralToken } from './program-commands'
+import { programErrorLines,ProgramFileError,writeProgramFile,type ProgramFile } from './program-file'
+import { drawing,isDrawingCommand,pixelValue } from './program-draw'
+import { maxGraphics,newRun } from './program-runtime-state'
 import { ProgramRuntime } from './program-runtime'
 import { SolverController } from './solver-controller'
 import { StatsController } from './stats-controller'
 import { isStructure, newTemplate, templateSpan, verticalTemplateMove, type Template } from './templates'
 import { isDigit, isToken } from './tokens'
+import { editTokens } from './token-editor'
 
 export type Modifier = 'normal' | 'second' | 'alpha' | 'lock'
 
@@ -30,10 +38,12 @@ export interface MemoryActions {
   backup(): void
   restore(): void
   reset(): void
+  importProgram?():void
+  saveProgram?(name:string,data:Uint8Array<ArrayBuffer>):void
 }
 
 export const menuItems = {
-  mem: ['RAM reset', 'Backup', 'Restore'],
+  mem: ['RAM reset', 'Backup', 'Restore', 'Import .8xp', 'Export .8xp'],
   reset: ['No', 'Reset'],
   error: ['Quit', 'Goto'],
 } as const
@@ -99,6 +109,17 @@ export class Calculator {
 
   resumeProgram():void {this.runtime.resume()}
 
+  importProgram({name,lines}:ProgramFile):void {
+    const {program}=this.store.state
+    if(Object.hasOwn(program.programs,name))throw new ProgramFileError('Program '+name+' already exists. Rename it in PRGM before importing.')
+    this.store.patch({program:{...program,programs:{...program.programs,[name]:lines}}})
+  }
+
+  showProgramFileError(error:unknown):void {
+    const message=error instanceof ProgramFileError?error.message:'The program file could not be opened.'
+    this.store.patch({screen:{kind:'programFileError',message,offset:0}})
+  }
+
   press(id: string): void {
     const screen = this.store.state.screen
     const run=this.runtime.active
@@ -130,9 +151,8 @@ export class Calculator {
         this.redraw()
         return
       }
-      const programDraw=screen.kind==='program'&&this.store.state.program.view.kind==='edit'&&modifier==='second'&&id==='program'
-      const milestone=programDraw||screen.kind==='catalog'?undefined:deferredKeys[modifier==='lock'?'alpha':modifier][id]
-      if (milestone) this.notice(unavailableMessage(milestone))
+      const milestone=screen.kind==='catalog'?undefined:deferredKeys[modifier==='lock'?'alpha':modifier][id]
+      if (milestone) this.notice(unsupportedMessage)
       else if (modifier === 'second' && id === 'on') this.store.patch({ screen: { kind: 'off' } })
       else if (modifier === 'second' && id === 'mode') this.quit(screen)
       else if(modifier==='second'&&id==='0'&&screen.kind!=='catalog') {
@@ -142,7 +162,13 @@ export class Calculator {
         this.store.patch({screen:{kind:'catalog',selected:0,origin}})
       }
       else if(screen.kind==='catalog')this.pressCatalog(screen,id,modifier)
+      else if(screen.kind==='drawPen')this.pressPen(screen,id)
       else if (modifier === 'normal' && id === 'mode') this.openMode(1)
+      else if(modifier==='normal'&&id==='apps')this.openMenu('finance',false,false,
+        screen.kind==='program'&&this.store.state.program.view.kind==='edit')
+      else if(modifier==='normal'&&id==='vars')this.openMenu('vars',screen.kind==='graph'&&this.graph.acceptsMenu(),false,
+        screen.kind==='program'&&this.store.state.program.view.kind==='edit')
+      else if(modifier==='second'&&id==='program'&&screen.kind!=='program')this.openMenu('draw')
       else if(screen.kind==='program')this.programs.press(id,modifier)
       else if(modifier==='normal'&&id==='program')this.programs.showMenu()
       else if(modifier==='second'&&id==='inverse')this.openMenu('mtrx',screen.kind==='graph',screen.kind==='stats')
@@ -163,13 +189,74 @@ export class Calculator {
       else if (screen.kind === 'menu') this.pressMathMenu(screen, id, modifier)
       else if (screen.kind === 'pieces') this.pressPieces(screen, id)
       else if (screen.kind === 'wizard') this.pressProbabilityWizard(screen, id, modifier)
+      else if(screen.kind==='programExport'||screen.kind==='programFileError')this.pressProgramFiles(screen,id)
       else this.pressSystemMenu(screen, id)
     }
     this.redraw()
   }
 
+  private openPen():void {
+    const {graph,modes}=this.store.state,w=activeWindow(graph,modes)
+    this.store.patch({screen:{kind:'drawPen',x:new D(w.Xmin).plus(w.Xmax).div(2).toString(),
+      y:new D(w.Ymin).plus(w.Ymax).div(2).toString(),down:false}})
+  }
+
+  private pressPen(screen:Extract<Screen,{kind:'drawPen'}>,id:string):void {
+    const {graph,modes,program}=this.store.state
+    if(id==='clear') {this.store.patch({graph:{...graph,view:graphView('plot')},screen:{kind:'graph'}});return}
+    if(id==='enter') {this.store.patch({screen:{...screen,down:!screen.down}});return}
+    if(!['left','right','up','down'].includes(id))return
+    const w=activeWindow(graph,modes),x=new D(screen.x),y=new D(screen.y)
+    const dx=new D(w.Xmax).minus(w.Xmin).div(100),dy=new D(w.Ymax).minus(w.Ymin).div(100)
+    const at=(value:typeof x,step:typeof x,min:string,max:string,dir:number)=>D.max(min,D.min(max,value.plus(step.times(dir)))).toString()
+    const next={...screen,x:at(x,dx,w.Xmin,w.Xmax,id==='left'?-1:id==='right'?1:0),
+      y:at(y,dy,w.Ymin,w.Ymax,id==='down'?-1:id==='up'?1:0)}
+    if(next.x===screen.x&&next.y===screen.y)return
+    if(screen.down&&program.drawing.length>=maxGraphics) {this.notice('ERR:MEMORY');return}
+    this.store.patch({screen:next,...(screen.down?{program:{...program,drawing:[
+      ...program.drawing,{type:'line',space:'graph',points:[[screen.x,screen.y],[next.x,next.y]],color:0},
+    ]}}:{})})
+  }
+
+  private pressProgramFiles(screen:Extract<Screen,{kind:'programExport'|'programFileError'}>,id:string):void {
+    const close=()=>this.store.patch({screen:{kind:'mem',selected:screen.kind==='programExport'?4:3}})
+    if(id==='clear'||(id==='enter'&&screen.kind==='programFileError')) {close();return}
+    if(screen.kind==='programFileError') {
+      if(id==='up'||id==='down') {
+        const offset=Math.max(0,Math.min(programErrorLines(screen.message).length-1,screen.offset+(id==='up'?-1:1)))
+        this.store.patch({screen:{...screen,offset}})
+      }
+      return
+    }
+    const {program}=this.store.state,names=programNames(program)
+    if(!names.length)return
+    if(id==='up'||id==='down') {
+      const selected=(screen.selected+(id==='up'?-1:1)+names.length)%names.length
+      this.store.patch({screen:{...screen,selected}})
+      return
+    }
+    const index=id==='enter'?screen.selected:menuIndex(id)
+    const name=names[index]
+    if(!name)return
+    try {
+      this.memoryActions.saveProgram?.(name,writeProgramFile({name,lines:program.programs[name]}))
+      this.notice('Exported '+name+'.8xp')
+    } catch(error) {this.showProgramFileError(error)}
+  }
+
   private pressCatalog(screen:Extract<Screen,{kind:'catalog'}>,id:string,modifier:Modifier):void {
-    const {selected,origin}=screen
+    const {selected,origin,help}=screen
+    if(help&&id==='clear') {
+      this.store.patch({screen:{kind:'catalog',selected,origin}});return
+    }
+    if(!help&&id==='add'&&modifier==='normal') {
+      this.store.patch({screen:{...screen,help:{draft:[],cursor:0}}});return
+    }
+    if(help&&id!=='enter') {
+      const edit=editTokens(help.draft,help.cursor,id,this.programKey(id,modifier),true)
+      if(edit)this.store.patch({screen:{...screen,help:edit}})
+      return
+    }
     const pick=(index:number)=>this.store.patch({screen:{...screen,selected:index}})
     if(id==='clear') {this.store.patch({screen:{kind:origin}});return}
     if(id==='up'||id==='down'||id==='left'||id==='right') {
@@ -180,13 +267,18 @@ export class Calculator {
     }
     if(id==='enter') {
       const item=catalogItems[selected]
-      if(!item.token) {this.notice(unavailableMessage(7));return}
+      if(!item.token) {this.notice(unsupportedMessage);return}
       if(item.programOnly&&origin!=='program') {this.notice('Use this command in the program editor.');return}
       if(item.homeOnly&&origin!=='home') {this.notice('Use this command on the home screen.');return}
       this.modifier='normal'
       this.store.patch({screen:{kind:origin}})
-      if(origin==='program')this.programs.paste([item.token])
+      const pasted=[item.token,...(help?.draft??[])]
+      if(item.token==='Numeric Solver')this.solver.open()
+      else if(item.token==='Pen')this.openPen()
+      else if(origin==='program')this.programs.paste(pasted)
+      else if(origin==='graph'&&help?.draft.length)this.graph.insertTokens(pasted)
       else if(origin==='graph')this.graph.insert({token:item.token,template:this.mathPrint?item.template:undefined})
+      else if(help?.draft.length)this.pasteTokens(pasted)
       else if(item.token==='piecewise('&&this.mathPrint)this.store.patch({screen:{kind:'pieces',count:2}})
       else if(item.template&&this.mathPrint)this.insertTemplate(item.template)
       else this.type(item.token)
@@ -363,10 +455,41 @@ export class Calculator {
       }
       const environment={...memory,lists:stats.lists,matrices:matrix.values}
       const working={...this.store.state}
-      const basic=needsBasicExpression(input,working.program.stringAns)?new BasicExpression(working,undefined,undefined,false).evaluate(input):undefined
+      const draw=newRun('HOME')
+      draw.graphics=[...working.program.drawing]
+      const expr:BasicExpression=new BasicExpression(working,undefined,(name,args)=>name==='pxl-Test('?pixelValue(args,draw,expr):undefined,false)
+      if((catalogZooms as readonly string[]).includes(input[0])) {
+        if(input.length!==1)throw new CalcError('ARGUMENT',1)
+        this.edit({entries,input:[],cursor:0,insert:false,recallIndex:null})
+        this.graph.selectZoom(input[0])
+        return
+      }
+      if(['Trace','DispGraph','ClrHome','ClrTable','DispTable'].includes(input[0])) {
+        if(input.length!==1)throw new CalcError('ARGUMENT',1)
+        this.edit({entries,input:[],cursor:0,insert:false,recallIndex:null,
+          hiddenBefore:input[0]==='ClrHome'?home.transcript.length:home.hiddenBefore})
+        if(input[0]==='Trace'||input[0]==='DispGraph')this.graph.shortcut(input[0]==='Trace'?'trace':'graph','normal',{kind:'home'})
+        else if(input[0]!=='ClrHome')this.store.patch({graph:{...graph,view:graphView('table'),
+          table:input[0]==='ClrTable'?{...graph.table,manual:[],revealed:[]}:graph.table},screen:{kind:'graph'}})
+        return
+      }
+      if(applyCalculatorCommand(input,working,expr)) {
+        this.store.patch({home:{...working.home,entries:working.home.entries===home.entries?entries:working.home.entries,
+          input:[],cursor:0,insert:false,recallIndex:null},modes:working.modes,graph:working.graph,stats:working.stats,program:working.program})
+        return
+      }
+      if(isDrawingCommand(input[0])) {
+        drawing(input,draw,working,expr)
+        this.edit({entries,input:[],cursor:0,insert:false,recallIndex:null})
+        this.store.patch({program:{...working.program,drawing:draw.graphics},modes:working.modes,
+          graph:draw.surface==='graph'?{...working.graph,view:graphView('plot')}:working.graph,
+          ...(draw.surface==='graph'?{screen:{kind:'graph'}}:{})})
+        return
+      }
+      const basic=needsBasicExpression(input,working.program.stringAns)?expr.evaluate(input):undefined
       const stringValue=basic&&'text' in basic?basic.text:undefined
       const result=basic?('result' in basic?basic.result:{value:memory.ans}):
-        evaluate(input,environment,modes,new GraphMath(graph,modes,environment).reference)
+        evaluate(input,environment,modes,new GraphMath(graph,modes,environment,stats).reference)
       const variables = result.target ? { ...memory.variables, [result.target]: result.value } : memory.variables
       const shown=stringValue!==undefined?'"'+stringValue+'"':result.done?'Done':formatAnswer(result.value, modes, result.presentation)
       const seed = result.seed ?? memory.seed
@@ -385,8 +508,9 @@ export class Calculator {
         },
         ...(result.list||result.lists?{stats:{...stats,lists}}:{}),
         ...(result.matrices?{matrix:{...matrix,values:{...matrix.values,...result.matrices}}}:{}),
-        ...(stringValue!==undefined?{program:working.program}:(
-          !result.done&&working.program.stringAns!==undefined?{program:{...working.program,stringAns:undefined}}:{})),
+        ...(working.graph!==graph?{graph:working.graph}:{}),
+        ...(stringValue!==undefined||result.done?{program:working.program}:(
+          working.program!==this.store.state.program||working.program.stringAns!==undefined?{program:{...working.program,stringAns:undefined}}:{})),
       })
       if(result.shade) this.graph.drawDistribution(result.shade)
       if(result.selectionLists) this.stats.selectPoints(result.selectionLists)
@@ -471,6 +595,11 @@ export class Calculator {
         return
       }
       if(item?.action==='solver') {this.solver.open();return}
+      if(item?.submenu&&Object.hasOwn(menus,item.submenu)) {
+        this.openMenu(item.submenu as MenuGroup,screen.fromGraph,screen.fromStats,screen.fromProgram)
+        return
+      }
+      if(item?.token==='Pen'&&screen.group==='draw') {this.openPen();return}
       if (!item?.token) return
       if(screen.fromProgram) {
         this.programs.paste([item.token])
@@ -618,12 +747,21 @@ export class Calculator {
     if (screen.kind === 'mem') {
       if (index === 0) this.store.patch({ screen: { kind: 'reset', selected: 0 } })
       else if (index === 1) this.memoryActions.backup()
-      else this.memoryActions.restore()
+      else if(index===2)this.memoryActions.restore()
+      else if(index===3)this.memoryActions.importProgram?.()
+      else this.store.patch({screen:{kind:'programExport',selected:0}})
     } else if (screen.kind === 'reset') {
       if (index === 0) this.store.patch({ screen: { kind: 'mem', selected: 0 } })
       else {
         this.modifier = 'normal'
+        const saved=archivedValues(this.store.state)
         this.store.reset()
+        if(saved.program.archived.length) {
+          const fresh=this.store.state
+          this.store.patch({memory:{...fresh.memory,variables:saved.memory.variables},
+            matrix:{...fresh.matrix,values:saved.matrix.values},stats:{...fresh.stats,lists:{...fresh.stats.lists,...saved.stats.lists}},
+            program:{...fresh.program,archived:saved.program.archived,programs:saved.program.programs,strings:saved.program.strings}})
+        }
         this.memoryActions.reset()
       }
     } else if (screen.kind === 'error' && index === 1) {

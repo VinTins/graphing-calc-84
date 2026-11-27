@@ -1,16 +1,16 @@
 import { BasicExpression,tokenizeBasicExpression,type WorkingState } from './basic-expression'
 import { argumentsOf,compileProgram,labelOf,ProgramError,type CompiledProgram,type Instruction } from './basic-source'
+import { applyCalculatorCommand } from './calculator-commands'
 import { CalcError } from './errors'
-import { activeWindow,graphColors,graphStyles } from './graph-state'
+import { activeWindow } from './graph-state'
 import { isMatrixName } from './matrix-catalog'
 import { D } from './numbers'
-import { drawCommands,drawStoreCommands,isProgramCall,isProgramName,isStringName,pointCommands } from './program-commands'
-import { drawing,pixelValue } from './program-draw'
+import { isProgramCall,isProgramName,isStringName } from './program-commands'
+import { drawing,isDrawingCommand,pixelValue } from './program-draw'
 import { emptyOutput,homeColumns,homeRows,inputTarget,maxFrames,type ProgramFrame,type ProgramRun } from './program-runtime-state'
 import { isListName,isVariable } from './tokens'
 
 const limit=2_000_000
-const drawingOps=new Set<string>([...drawCommands,...pointCommands.filter(token=>token!=='pxl-Test('),...drawStoreCommands])
 const controlCondition=(value:InstanceType<typeof D>):boolean=>!value.isZero()
 const integer=(value:InstanceType<typeof D>,lo:number,hi:number):number=>{
   if(!value.isInteger()||value.lt(lo)||value.gt(hi))throw new CalcError('DOMAIN',0)
@@ -193,8 +193,8 @@ export class BasicMachine {
       } else run.pending={kind:'pause'}
     } else if(op==='DelVar')del(state,rest.join(''))
     else if(op==='Equ►String('||op==='String►Equ(')this.convertEquation(state,expr,op,args())
-    else if(['GraphStyle(','GraphColor(','AxesOn','AxesOff','PlotsOn','PlotsOff','FnOn','FnOff'].includes(op))this.graphCommand(state,op,args(),expr)
-    else if(drawingOps.has(op)) {
+    else if(applyCalculatorCommand(instruction.tokens,state,expr))return
+    else if(isDrawingCommand(op)) {
       if(!drawing(instruction.tokens,run,state,expr))throw new CalcError('INVALID',0)
     } else if(op==='"'&&!rest.some(token=>token==='→'))return
     else expr.assign(instruction.tokens)
@@ -232,26 +232,6 @@ export class BasicMachine {
       const text=expr.display(args[0])
       const tokens=tokenizeBasicExpression(text)
       state.graph={...state.graph,equations:{...state.graph.equations,FUNC:state.graph.equations.FUNC.map((item,i)=>i===index?{...item,tokens}:item)}}
-    }
-  }
-
-  private graphCommand(state:WorkingState,op:string,args:string[][],expr:BasicExpression):void {
-    const {graph,stats}=state
-    if(op==='AxesOn'||op==='AxesOff') {
-      state.graph={...graph,format:{...graph.format,axes:op==='AxesOn'?'Light':'AxesOff'}}
-    } else if(op==='GraphColor('||op==='GraphStyle(') {
-      count(args,2)
-      const slot=integer(expr.real(args[0]),0,10),selected=slot===0?9:slot-1
-      const value=expr.real(args[1])
-      const style=op==='GraphStyle('?{style:integer(value,1,graphStyles.length)-1}:{color:(integer(value,10,24)-10)%graphColors.length}
-      state.graph={...graph,equations:{...graph.equations,FUNC:graph.equations.FUNC.map((item,i)=>i===selected?{...item,...style}:item)}}
-    } else if(op.startsWith('Plots')) {
-      const indices=args.map(item=>integer(expr.real(item),1,3)-1)
-      state.stats={...stats,plots:stats.plots.map((item,i)=>!indices.length||indices.includes(i)?{...item,enabled:op==='PlotsOn'}:item) as typeof stats.plots}
-    } else {
-      const indices=args.map(item=>integer(expr.real(item),0,9))
-      state.graph={...graph,equations:{...graph.equations,FUNC:graph.equations.FUNC.map((item,i)=>
-        !indices.length||indices.includes(i===9?0:i+1)?{...item,enabled:op==='FnOn'}:item)}}
     }
   }
 

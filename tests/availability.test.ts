@@ -11,15 +11,14 @@ function setup() {
 
 describe('deferred keys', () => {
   it.each([
-    [['vars'], 7],
-    [['second', 'store'], 7],
-    [['second', 'program'], 7],
-  ] as const)('shows the milestone for %j and keeps the current calculation', (keys, milestone) => {
+    ['second','store'],
+    ['second','variable'],
+  ] as const)('shows a status for unavailable keys and keeps the current calculation', (...keys) => {
     const { store, notice, press } = setup()
     press('1', 'add')
     const before = store.snapshot()
     press(...keys)
-    expect(notice).toHaveBeenCalledExactlyOnceWith('NOT YET AVAILABLE – coming in M' + milestone)
+    expect(notice).toHaveBeenCalledExactlyOnceWith('This command is unavailable in the web app.')
     expect(store.snapshot()).toEqual(before)
   })
 

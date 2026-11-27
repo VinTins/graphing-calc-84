@@ -3,12 +3,16 @@ import type { Template } from './templates'
 import { listToMatrix, matrixCommands, matrixNames, matrixToList } from './matrix-catalog'
 import { distributionCommands, shadeKind } from './distributions'
 import { baseLists } from './stats-state'
+import { colorCommands,drawCommands,drawStoreCommands,pointCommands,stringNames } from './program-commands'
+import { statsVariables,tableVariables,windowVariables,zoomVariables } from './system-labels'
+import { financeFunctions,tvmFunctions,tvmKeys } from './finance'
 
 export interface MenuItem {
   label: string
   token?: string
   template?: Template
   action?:'solver'
+  submenu?:string
   milestone?: DeferredMilestone
 }
 interface Tab { title: string; items: readonly MenuItem[] }
@@ -17,6 +21,10 @@ const token = (value: string, label = value): MenuItem => ({ label, token: value
 const template = (label: string, kind: Template, classic: string): MenuItem =>
   ({ label, template: kind, token: classic })
 const names = (...tokens: string[]): MenuItem[] => tokens.map(value => token(value))
+const sub=(label:string,submenu:string):MenuItem=>({label,submenu})
+const slots=(prefix:string):MenuItem[]=>names(...Array.from('1234567890',n=>prefix+n))
+const varTabs=(labels:readonly string[],groups:readonly (readonly string[])[]):Tab[]=>
+  groups.map((group,i)=>({title:labels[i],items:names(...group)}))
 
 const fraction = template('n/d', 'mp:frac', 'fractionBar')
 const mixed = template('Un/d', 'mp:mixed', 'mixedBar')
@@ -32,6 +40,30 @@ const log = template('logBASE(', 'mp:log', 'logBASE(')
 const fracTab = { title: 'FRAC', items: [fraction, mixed, toggle, mixedToggle] }
 
 export const menus = {
+  finance:[
+    {title:'FINANCE',items:names(tvmFunctions[3],tvmFunctions[1],tvmFunctions[2],tvmFunctions[0],tvmFunctions[4],
+      ...financeFunctions.map(name=>name+'('),'Pmt_End','Pmt_Bgn')},
+    {title:'VARS',items:tvmKeys.map(label=>token('tvm:'+label,label))},
+  ],
+  vars:[
+    {title:'VARS',items:[sub('Window…','varWindow'),sub('Zoom…','varZoom'),sub('GDB…','varGdb'),
+      sub('Picture & Background…','varPicture'),sub('Statistics…','varStats'),sub('Table…','varTable'),sub('String…','varString')]},
+    {title:'Y-VARS',items:[sub('Function…','yvar'),sub('Parametric…','ypar'),sub('Polar…','ypolar'),sub('On/Off…','varOnOff')]},
+    {title:'COLOR',items:names(...colorCommands)},
+  ],
+  varWindow:varTabs(['X/Y','T/θ','U/V/W'],windowVariables),
+  varZoom:varTabs(['ZX/ZY','ZT/Zθ','ZU'],zoomVariables),
+  varGdb:[{title:'GDB',items:slots('GDB')}],
+  varPicture:[{title:'PICTURE',items:slots('Pic')},{title:'BACKGROUND',items:slots('Image')}],
+  varStats:statsVariables.map((group,i)=>({title:['XY','Σ','EQ','TEST','PTS'][i],items:group.map(label=>token('stat:'+label,label))})),
+  varTable:[{title:'TABLE',items:names(...tableVariables)}],
+  varString:[{title:'STRING',items:names(...stringNames)}],
+  varOnOff:[{title:'ON/OFF',items:names('FnOn','FnOff')}],
+  draw:[
+    {title:'DRAW',items:names(...drawCommands)},
+    {title:'POINTS',items:names(...pointCommands)},
+    {title:'STO',items:names(...drawStoreCommands)},
+  ],
   math: [
     {
       title: 'MATH',

@@ -85,3 +85,16 @@ Schema 7 preserves matrix contents, the active editor, and Solver entries and re
 - Press **2nd → 0** for CATALOG. Press a letter key to jump to its section or **θ** to jump to symbols. Use the arrows to browse and **ENTER** to insert the selection. Commands scheduled for M7 show the milestone notice.
 
 Schema 8 includes programs, strings, the program editor, and suspended execution in backups and offline restarts.
+
+## M7 program files
+
+Open **2nd → + (MEM) → Import .8xp** to pick a program from Files or Downloads. Open **MEM → Export .8xp**, select a saved program, and press **ENTER** to download it. Both work offline. The app checks the file before importing and lists the source lines of unsupported tokens. Use **PRGM → EDIT** to rename an existing program before importing another under the same name.
+
+## M7 menus and graphing
+
+- **VARS** opens window, zoom, graph database, picture, statistics, table, and string variables. Move right for **Y-VARS** and **COLOR**. **APPS** opens finance calculations and TVM variables.
+- **2nd → PRGM** opens **DRAW**, **POINTS**, and **STO**. Select a drawing command, enter its arguments, and execute it. In **Pen**, press **ENTER** to toggle drawing, move with the arrows, and press **CLEAR** to leave.
+- **2nd → APPS** opens **ANGLE**. Enter seconds with **ALPHA → +**, the quotation-mark key. **►DMS** displays a decimal degree value as degrees, minutes, and seconds.
+- In **CATALOG**, press **+** to view arguments and **ENTER** to paste. **Archive** keeps the chosen variables through a RAM reset. Device-link, external-library, and flash compaction commands remain unavailable in the web app.
+
+Plots draw a first pass before filling in the full sample grid. Keyboard and touch users can continue navigating during that refinement.

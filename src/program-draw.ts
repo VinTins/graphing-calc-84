@@ -4,6 +4,7 @@ import { argumentsOf } from './basic-source'
 import { CalcError } from './errors'
 import { activeWindow } from './graph-state'
 import { D } from './numbers'
+import { drawCommands,drawStoreCommands,pointCommands } from './program-commands'
 import { maxGraphics,type ProgramGraphic,type ProgramRun } from './program-runtime-state'
 
 export const programColors=['#2a77dd','#e65555','#12181a','#d76db8','#4cbb71','#ef9a43','#9e673d','#263b74',
@@ -44,6 +45,15 @@ export function pixelValue(args:string[][],run:ProgramRun,expr:BasicExpression):
 }
 
 const pointOps=new Set(['Pt-On(','Pt-Off(','Pt-Change(','Pxl-On(','Pxl-Off(','Pxl-Change('])
+const operations=new Set<string>([...drawCommands,...drawStoreCommands,...pointCommands])
+export const isDrawingCommand=(op:string):boolean=>operations.has(op)&&op!=='pxl-Test('&&op!=='Pen'
+
+function storageSlot(args:string[][],expr:BasicExpression,prefix:string):string {
+  argCount(args,1)
+  const label=args[0][0]
+  if(args[0].length===1&&label.startsWith(prefix)&&/^[0-9]$/u.test(label.slice(prefix.length)))return label.at(-1)!
+  return String(integer(expr.real(args[0]),0,9))
+}
 
 export function drawing(tokens:readonly string[],run:ProgramRun,state:WorkingState,expr:BasicExpression):boolean {
   const [op,...rest]=tokens
@@ -75,12 +85,15 @@ export function drawing(tokens:readonly string[],run:ProgramRun,state:WorkingSta
     argCount(args,3,30)
     const row=integer(expr.real(args[0]),-1,pixelHeight-1),column=integer(expr.real(args[1]),0,pixelWidth-1)
     const text=args.slice(2).map(value=>expr.display(value)).join('')
-    add(run,{type:'text',space:'pixel',points:[[String(column),String(Math.max(0,row))]],label:text.slice(0,999),color:0})
+    add(run,{type:'text',space:'pixel',points:[[String(column),String(Math.max(0,row))]],label:text.slice(0,999),color:state.program.textColor})
+  } else if(op==='TextColor(') {
+    argCount(args,1)
+    state.program={...state.program,textColor:color(expr.real(args[0]))}
+    return true
   } else if(op==='DrawF'||op==='DrawInv'||op==='Tangent('||op==='Shade(') {
     drawFunction(op,args,run,state,expr)
   } else if(op==='StoPic'||op==='RclPic') {
-    argCount(args,1)
-    const name=String(integer(expr.real(args[0]),0,9))
+    const name=storageSlot(args,expr,'Pic')
     if(op==='StoPic') {
       const {program}=state
       state.program={...program,pictures:{...program.pictures,[name]:structuredClone(run.graphics)}}
@@ -90,6 +103,23 @@ export function drawing(tokens:readonly string[],run:ProgramRun,state:WorkingSta
     if(!picture)throw new CalcError('UNDEFINED',0)
     if(picture.length+run.graphics.length>maxGraphics)throw new CalcError('MEMORY',0)
     run.graphics.push(...structuredClone(picture))
+  } else if(op==='StoGDB'||op==='RclGDB') {
+    const name=storageSlot(args,expr,'GDB')
+    if(op==='StoGDB') {
+      const {program,graph,modes}=state
+      state.program={...program,graphDatabases:{...program.graphDatabases,[name]:{graph,mode:modes.graph}}}
+      return true
+    }
+    const saved=state.program.graphDatabases[name]
+    if(!saved)throw new CalcError('UNDEFINED',0)
+    state.graph={...state.graph,equations:saved.graph.equations,windows:saved.graph.windows,format:saved.graph.format,
+      sequenceOffset:saved.graph.sequenceOffset,plot:null}
+    state.modes={...state.modes,graph:saved.mode}
+  } else if(op==='BackgroundOn'||op==='BackgroundOff') {
+    const slot=op==='BackgroundOn'?storageSlot(args,expr,'Image'):null
+    if(slot&&!state.program.pictures[slot])throw new CalcError('UNDEFINED',0)
+    if(slot===null)argCount(args,0)
+    state.program={...state.program,background:slot}
   } else return false
   run.surface='graph'
   return true

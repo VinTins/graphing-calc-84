@@ -4,11 +4,12 @@ import {
   activeWindow, curveName, enabledCurves, equationLabels, parameterName, rowForCurve, standardWindow,
   type CalcAction, type GraphMode, type GraphState, type WindowValues,
 } from './graph-state'
-import { evaluate, type MathMemory } from './math'
+import { evaluate,prepareGraphExpression,type MathMemory } from './math'
 import type { StatsState } from './stats-state'
 import { numericOperation } from './math-functions'
 import type { Modes } from './modes'
 import { asReal, D, decode, pi, real, trig, type Value, zero } from './numbers'
+import { readSystemVariable } from './system-variables'
 
 export interface Point { x: Decimal; y: Decimal; p: Decimal }
 export interface TableColumn { name: string; curve: number; component: 'x' | 'y' | 'term' }
@@ -32,9 +33,10 @@ export class GraphMath {
   private readonly active = new Set<string>()
   private readonly initial = new Map<number, Decimal[]>()
   private readonly lastTerm = new Map<number, number>()
+  private readonly evaluators=new Map<string,(parameter:Decimal)=>Value>()
   private readonly memory:MathMemory
 
-  constructor(readonly graph: GraphState, readonly modes: Modes, memory: MathMemory, stats?:StatsState) {
+  constructor(readonly graph: GraphState, readonly modes: Modes, memory: MathMemory, private readonly stats?:StatsState) {
     this.mode = modes.graph
     this.window = activeWindow(graph,modes)
     this.memory={...memory,lists:stats?.lists??memory.lists}
@@ -105,6 +107,14 @@ export class GraphMath {
 
   /** Resolve graph variables from numeric expressions and from the equation editor. */
   reference = (name: string, input: Decimal): Value | undefined => {
+    const system=readSystemVariable(name,this.graph,this.modes,this.stats)
+    if(system!==undefined)return system
+    if(/^[uvw]\(nMin\)$/u.test(name)) {
+      const row='uvw'.indexOf(name[0])*2+1
+      if(!this.graph.equations.SEQ[row].tokens.length)return undefined
+      const first=new D((this.graph.windows.SEQ??standardWindow('SEQ',this.modes.angle)).nMin)
+      return this.evaluateEquation('SEQ',row,first)
+    }
     for (const mode of ['FUNC','PAR','POL'] as const) {
       const row = equationLabels[mode].indexOf(name)
       if (row >= 0) {
@@ -122,11 +132,14 @@ export class GraphMath {
     const key = mode + ':' + row + (mode === 'SEQ' ? ':' + p.toString() : '')
     if (this.active.has(key) || this.active.size >= 100) throw new CalcError('MEMORY',0)
     this.active.add(key)
-    const locals = { ...this.memory, variables:{ ...this.memory.variables, [parameterName[mode]]:p.toString() } }
     try {
-      const result=evaluate(tokens,locals,this.modes,this.reference)
-      if(result.done)throw new CalcError('DATA TYPE',0)
-      return decode(result.value)
+      const lookup=mode+':'+row
+      let evaluate=this.evaluators.get(lookup)
+      if(!evaluate) {
+        evaluate=prepareGraphExpression(tokens,this.memory,this.modes,this.reference,parameterName[mode])
+        this.evaluators.set(lookup,evaluate)
+      }
+      return evaluate(p)
     } catch (cause) {
       if (cause instanceof EquationError) throw cause
       if (cause instanceof CalcError) throw new EquationError(cause,mode,row)
@@ -177,7 +190,7 @@ export class GraphMath {
     }
     const step = n.minus(min)
     if (step.lt(seeds.length)) return seeds[step.toNumber()]
-    return asReal(this.evaluateEquation('SEQ',row,n),0)
+    return asReal(this.evaluateEquation('SEQ',row,n.minus(this.graph.sequenceOffset)),0)
   }
 
   point(curve: number, p: Decimal): Point {
@@ -208,6 +221,10 @@ export class GraphMath {
   }
 
   sample(curve: number, width = plotWidth(this.modes)): (Point | undefined)[] {
+    return this.sampleParameters(width).map(parameter=>this.safePoint(curve,parameter))
+  }
+
+  sampleParameters(width = plotWidth(this.modes)): Decimal[] {
     const [start,stop,step] = this.domain(width)
     if (!step.isFinite() || step.lte(0) || stop.lt(start)) return []
     const first = this.mode === 'SEQ' ? start.plus(new D(this.window.PlotStart).minus(1)) : start
@@ -216,9 +233,10 @@ export class GraphMath {
     const stride = D.max(1,count.div(1799).ceil())
     const size = count.div(stride).floor().toNumber() + 1
     if (!Number.isSafeInteger(size) || size < 1) return []
-    const points = Array.from({length:size}, (_,i) => this.safePoint(curve,first.plus(step.times(stride).times(i))))
-    if (this.mode === 'FUNC' && !points.at(-1)?.p.eq(stop)) points.push(this.safePoint(curve,stop))
-    return points
+    const delta=step.times(stride)
+    const parameters = Array.from({length:size}, (_,i) => first.plus(delta.times(i)))
+    if(this.mode==='FUNC'&&!parameters.at(-1)?.eq(stop))parameters.push(stop)
+    return parameters
   }
 
   columns(): TableColumn[] {
@@ -370,6 +388,11 @@ export function zoomPreset(calculator:GraphMath, name:string): WindowValues {
   const x = new D(window.Xmin).plus(window.Xmax).div(2)
   const y = new D(window.Ymin).plus(window.Ymax).div(2)
   const width=plotWidth(calculator.modes)-1, height=plotHeight(calculator.modes)-1
+  const fraction=/^ZFrac1\/(2|3|4|5|8|10)$/u.exec(name)
+  if(fraction) {
+    const scale=new D(1).div(fraction[1]).div(2)
+    return centered({...window,Xscl:'1',Yscl:'1'},origin,origin,scale.times(width),scale.times(height))
+  }
   switch (name) {
     case 'ZDecimal': return centered({...window,Xscl:'1',Yscl:'1'},origin,origin,new D(width).div(20),new D(height).div(20))
     case 'ZSquare': {
@@ -379,6 +402,7 @@ export function zoomPreset(calculator:GraphMath, name:string): WindowValues {
       return centered(window,x,y,units.times(width),units.times(height))
     }
     case 'ZStandard': return standardWindow(calculator.mode,calculator.modes.angle)
+    case 'ZQuadrant1': return {...window,Xmin:'0',Ymin:'0',Xmax:'10',Ymax:'10',Xscl:'1',Yscl:'1'}
     case 'ZTrig': {
       const scale=calculator.modes.angle==='DEGREE' ? new D(90) : pi.div(2)
       return centered({...window,Xscl:scale.toString(),Yscl:'1'},origin,origin,scale.times(4),new D(4))

@@ -95,6 +95,13 @@ class Parser {
     return value
   }
 
+  graphExpression():Value {
+    const value=this.logic()
+    if(this.context.instruction)throw new CalcError('DATA TYPE',this.context.instruction.at)
+    this.expectEnd()
+    return value
+  }
+
   evaluate(): Evaluation {
     const value = this.logic()
     if(this.context.instruction) {
@@ -109,6 +116,7 @@ class Parser {
     let presentation: Presentation | undefined = this.modes.answer === 'AUTO' && containsFraction
       ? this.modes.fraction === 'Un/d' ? 'mixed' : 'fraction'
       : undefined
+    if(this.modes.answer==='FRAC-APPROX')presentation=this.modes.fraction==='Un/d'?'mixed':'fraction'
 
     if (this.next && conversions.has(this.next)) {
       const { token, position } = this.take()
@@ -699,12 +707,7 @@ class Parser {
   }
 }
 
-export function evaluate(
-  tokens: readonly string[],
-  memory: MathMemory = { ans: '0', variables: {} },
-  modes = initialModes('CLASSIC'),
-  reference?: GraphReference,
-): Evaluation {
+function preparePart(tokens:readonly string[]):Part {
   const positioned:PositionedToken[]=[]
   for(let i=0;i<tokens.length;i++) {
     const token=tokens[i]
@@ -717,9 +720,34 @@ export function evaluate(
       positioned.push({token:name,position:start})
     } else positioned.push({token,position:i})
   }
-  const explicitComplex = positioned.some(({token}) =>
-    token === 'i' || (token === 'Ans' ? memory.ans : memory.variables[token])?.includes(';')||memory.lists?.[token]?.some(value=>value.includes(';')))
+  return {tokens:positioned,end:tokens.length}
+}
+
+function allowsComplex(part:Part,memory:MathMemory,modes:Modes,realVariable?:string):boolean {
+  return modes.complex!=='REAL'||part.tokens.some(({token})=>token!==realVariable&&
+    (token==='i'||(token==='Ans'?memory.ans:memory.variables[token])?.includes(';')||
+      memory.lists?.[token]?.some(value=>value.includes(';'))))
+}
+
+export function prepareGraphExpression(tokens:readonly string[],memory:MathMemory,modes:Modes,reference:GraphReference,parameter:string):
+  (value:typeof zero)=>Value {
+  if(tokens.some(token=>token==='→'||conversions.has(token)))return value=>{
+    const result=evaluate(tokens,{...memory,variables:{...memory.variables,[parameter]:value.toString()}},modes,reference)
+    if(result.done)throw new CalcError('DATA TYPE',0)
+    return decode(result.value)
+  }
+  const part=preparePart(tokens),allowComplex=allowsComplex(part,memory,modes,parameter)
+  return value=>new Parser(part,memory,{modes,random:new RandomState(memory.seed),reference,allowComplex},{[parameter]:real(value)}).graphExpression()
+}
+
+export function evaluate(
+  tokens: readonly string[],
+  memory: MathMemory = { ans: '0', variables: {} },
+  modes = initialModes('CLASSIC'),
+  reference?: GraphReference,
+): Evaluation {
+  const part=preparePart(tokens)
   const random = new RandomState(memory.seed)
-  const context = { modes, random, reference, allowComplex: modes.complex !== 'REAL' || explicitComplex }
-  return new Parser({ tokens: positioned, end: tokens.length }, memory, context).evaluate()
+  const context = { modes, random, reference, allowComplex:allowsComplex(part,memory,modes) }
+  return new Parser(part, memory, context).evaluate()
 }

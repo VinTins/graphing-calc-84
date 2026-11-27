@@ -71,13 +71,13 @@ test('uses MATH fractions, a piecewise template, and the error screen through th
   await expect(readout(page)).toHaveAttribute('data-cursor', '0')
 })
 
-test('shows milestone notices for deferred keys', async ({ page }) => {
+test('shows a notice for unavailable keys', async ({ page }) => {
   await open(page)
-  await press(page, '1', 'add', 'vars')
-  await expect(page.getByRole('status').filter({ hasText: 'NOT YET AVAILABLE' })).toHaveText('NOT YET AVAILABLE – coming in M7')
+  await press(page, '1', 'add', 'second','variable')
+  await expect(page.locator('#notice')).toHaveText('This command is unavailable in the web app.')
   await expect(readout(page)).toHaveAttribute('data-input', '1+')
   await press(page, 'second', 'store')
-  await expect(page.getByRole('status').filter({ hasText: 'NOT YET AVAILABLE' })).toHaveText('NOT YET AVAILABLE – coming in M7')
+  await expect(page.locator('#notice')).toHaveText('This command is unavailable in the web app.')
   await expect(readout(page)).toHaveAttribute('data-screen', 'home')
   await expect(readout(page)).toHaveAttribute('data-input', '1+')
 })

@@ -15,6 +15,24 @@ async function open(page: Page) {
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller))
 }
 
+test('exposes all keys and one-shot modifiers to assistive technology and keyboard users',async({page})=>{
+  await open(page)
+  const pad=page.getByRole('group',{name:'Calculator keys'})
+  await expect(pad.getByRole('button')).toHaveCount(50)
+  await expect(pad.getByRole('group',{name:'Direction pad'}).getByRole('button')).toHaveCount(4)
+  const second=pad.getByRole('button',{name:'Second function',exact:true})
+  const alpha=pad.getByRole('button',{name:'Alpha, Second Alpha lock',exact:true})
+  await second.press('Enter')
+  await expect(second).toHaveAttribute('aria-pressed','true')
+  await alpha.press('Enter')
+  await expect(second).toHaveAttribute('aria-pressed','false')
+  await expect(alpha).toHaveAttribute('aria-pressed','true')
+  await alpha.press('Enter')
+  await expect(alpha).toHaveAttribute('aria-pressed','false')
+  await pad.getByRole('button',{name:/^Negative sign/}).press('Enter')
+  await expect(readout(page)).toHaveAttribute('data-input','⁻')
+})
+
 test('precache serves a full offline reopen with saved editing state', async ({ page, context }) => {
   const origin = 'http://127.0.0.1:4184'
   const external: string[] = []
@@ -75,7 +93,7 @@ test('MEM downloads and restores JSON and requires confirmation before a RAM res
   expect(file.suggestedFilename()).toBe('graphing-calc-84-backup.json')
   const backup = await readFile(await file.path())
   expect(JSON.parse(backup.toString())).toMatchObject({
-    schemaVersion: 8,
+    schemaVersion: 9,
     slices: { memory: { ans: '5', variables: { A: '5' } }, home: { input: ['1', '+'], cursor: 1 } },
   })
 

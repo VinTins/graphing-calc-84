@@ -1,4 +1,7 @@
 import {expect,test,type Page} from '@playwright/test'
+import {readFile} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+import {readProgramFile} from '../src/program-file'
 
 const base='/graphing-calc-84/'
 const read=(page:Page)=>page.locator('#readout')
@@ -53,4 +56,28 @@ test('reopens the alphabetical CATALOG offline and pastes a MathPrint command',a
   await expect(read(restored)).toHaveText(/CATALOG Param/)
   await press(restored,'math','enter','negate','7','enter')
   await expect(read(restored)).toHaveAttribute('data-answer','7')
+})
+
+test('imports and exports binary programs from MEM offline and displays unsupported lines',async({page,context})=>{
+  await open(page)
+  await context.setOffline(true)
+  const choose=async(name:string)=>{
+    const dialog=page.waitForEvent('filechooser')
+    await press(page,'4')
+    await (await dialog).setFiles(fileURLToPath(new URL('../tests/fixtures/programs/'+name+'.8xp',import.meta.url)))
+  }
+  await press(page,'second','add')
+  await choose('COUNT')
+  await expect(page.locator('#notice')).toHaveText('Imported COUNT.8xp')
+  await choose('BADTOK')
+  await expect(read(page)).toHaveText(/Line 2: 0xBB6A.*Line 3: 0xEF11/)
+  await press(page,'enter','5')
+  await expect(read(page)).toHaveText(/EXPORT .8xp COUNT/)
+  const saved=page.waitForEvent('download')
+  await press(page,'enter')
+  const download=await saved
+  expect(download.suggestedFilename()).toBe('COUNT.8xp')
+  expect(readProgramFile(await readFile((await download.path())!)).name).toBe('COUNT')
+  await press(page,'second','mode','program','1','enter')
+  await expect(read(page)).toHaveAttribute('data-program-output','15')
 })

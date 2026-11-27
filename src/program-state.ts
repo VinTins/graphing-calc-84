@@ -1,9 +1,12 @@
 import { isProgramName,isStringName,stringLimit } from './program-commands'
+import { graphModes,graphSlice,type GraphMode,type GraphState } from './graph-state'
+import { initialFinance,readFinance,type FinanceState } from './finance'
 import { readGraphics,readRun,type ProgramGraphic,type ProgramRun } from './program-runtime-state'
 import type { Slice } from './state-store'
 import { record } from './state-values'
 import { validStructures } from './templates'
 import { isToken } from './tokens'
+import { isArchivable } from './archive'
 
 export const MAX_PROGRAM_LINES=10000
 export const MAX_PROGRAM_TOKENS=2000
@@ -25,9 +28,17 @@ export interface ProgramState {
   view:ProgramView
   run:ProgramRun|null
   pictures:Record<string,ProgramGraphic[]>
+  drawing:ProgramGraphic[]
+  graphDatabases:Record<string,{graph:GraphState;mode:GraphMode}>
+  textColor:number
+  background:string|null
+  finance:FinanceState
+  archived:string[]
 }
 
-export const initialPrograms=():ProgramState=>({programs:{},strings:{},editor:null,view:{kind:'menu',tab:0,selected:0},run:null,pictures:{}})
+export const initialDrawing=()=>({drawing:[],graphDatabases:{},textColor:0,background:null})
+export const initialPrograms=():ProgramState=>({programs:{},strings:{},editor:null,view:{kind:'menu',tab:0,selected:0},
+  run:null,pictures:{},finance:initialFinance(),archived:[],...initialDrawing()})
 
 export function programIndex(value:unknown,min:number,max:number):number {
   if(typeof value!=='number'||!Number.isInteger(value)||value<min||value>max)throw new Error('Invalid saved program position.')
@@ -69,7 +80,17 @@ export const programSlice:Slice<ProgramState>={
     }))
     const stringAns=raw.stringAns
     if(stringAns!==undefined&&(typeof stringAns!=='string'||stringAns.length>stringLimit))throw new Error('Invalid saved string answer.')
-    return {programs,strings,editor,view,run,pictures,...(stringAns!==undefined?{stringAns}:{})}
+    const background=raw.background
+    if(background!==null&&(typeof background!=='string'||!/^\d$/u.test(background)))throw new Error('Invalid saved graph background.')
+    const graphDatabases=Object.fromEntries(Object.entries(record(raw.graphDatabases)).map(([key,entry])=>{
+      const item=record(entry),mode=item.mode as GraphMode
+      if(!/^\d$/u.test(key)||!graphModes.includes(mode))throw new Error('Invalid saved graph database.')
+      return [key,{mode,graph:graphSlice.read(item.graph)}]
+    }))
+    const archived=raw.archived
+    if(!Array.isArray(archived)||!archived.every(isArchivable)||new Set(archived).size!==archived.length)throw new Error('Invalid archived variable list.')
+    return {programs,strings,editor,view,run,pictures,drawing:readGraphics(raw.drawing),graphDatabases,archived:[...archived],
+      textColor:programIndex(raw.textColor,0,14),background,finance:readFinance(raw.finance),...(stringAns!==undefined?{stringAns}:{})}
   },
 }
 

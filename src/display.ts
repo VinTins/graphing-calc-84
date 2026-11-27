@@ -1,6 +1,7 @@
 import { menuItems, type Modifier } from './calculator'
 import type { CalculatorStore, HomeState, Screen } from './calculator-state'
 import { catalogItems,catalogRows } from './catalog'
+import { catalogSyntax } from './catalog-help'
 import { clockLabels, clockText, dateText } from './clock'
 import { errorHelp } from './errors'
 import { formatAnswer } from './format'
@@ -13,7 +14,8 @@ import { answerRows, expressionRows, type Box, type Caret } from './mathprint-la
 import { itemsForMenu, menuLabel, menus } from './menus'
 import { modeRows, selectedModeColumn, type Modes } from './modes'
 import { probabilityFields } from './probability-wizard'
-import { programStatus } from './program-controller'
+import { programNames,programStatus } from './program-controller'
+import { programErrorLines } from './program-file'
 import { paintProgram,paintProgramDrawing,runtimeStatus } from './program-display'
 import { solverStatus } from './solver-controller'
 import { paintSolver } from './solver-display'
@@ -42,6 +44,8 @@ export class Display {
   private readonly graphDisplay: GraphDisplay
   private readonly statsDisplay: StatsDisplay
   private blink = true
+  private lastState?:CalculatorStore['state']
+  private lastModifier?:Modifier
   private widths = new Map<string, number>()
   private currentRows: { home: HomeState; entry: Modes['entry']; rows: Row[] } | undefined
 
@@ -54,7 +58,7 @@ export class Display {
     const context = canvas.getContext('2d')
     if (!context) throw new Error('A 2D canvas is required.')
     this.context = context
-    this.graphDisplay = new GraphDisplay(context,this.measure)
+    this.graphDisplay = new GraphDisplay(context,this.measure,()=>this.paint())
     this.statsDisplay = new StatsDisplay(context)
     window.addEventListener('resize', () => this.paint())
     window.setInterval(() => {
@@ -64,6 +68,7 @@ export class Display {
   }
 
   refresh(): void {
+    if(this.blink&&this.lastState===this.store.state&&this.lastModifier===this.getModifier())return
     this.blink = true
     this.paint()
   }
@@ -84,6 +89,8 @@ export class Display {
   }
 
   private paint(): void {
+    this.lastState=this.store.state
+    this.lastModifier=this.getModifier()
     const scale = window.devicePixelRatio || 1
     const width = Math.round(WIDTH * scale)
     const height = Math.round(HEIGHT * scale)
@@ -103,10 +110,18 @@ export class Display {
     const horizontal = modes.split === 'HORIZONTAL' && graph.view.panel === 'plot' && graph.plot
     if (horizontal && (screen.kind === 'home' || screen.kind === 'graph')) {
       this.graphDisplay.paintHorizontalHome(graph, modes, memory, stats, matrix.values, screen.kind === 'graph')
+      this.paintDrawing(graph,modes,program)
       this.paintHome(home, modes, HORIZONTAL_HOME_TOP + 1, screen.kind === 'home')
       return
     }
-    if (screen.kind === 'graph') { this.graphDisplay.paint(graph,modes,memory,stats,matrix.values); return }
+    if (screen.kind === 'graph'||screen.kind==='drawPen') {
+      this.graphDisplay.paint(screen.kind==='drawPen'?{...graph,view:graphView('plot')}:graph,modes,memory,stats,matrix.values)
+      if(screen.kind==='drawPen'||graph.view.panel==='plot'||(graph.view.panel==='table'&&modes.split==='GRAPH-TABLE')) {
+        this.paintDrawing(graph,modes,program,screen.kind==='drawPen'?screen:undefined)
+        this.canvas.dataset.graphResolution=this.graphDisplay.pending?'preview':'full'
+      } else delete this.canvas.dataset.graphResolution
+      return
+    }
     if (screen.kind === 'stats') { this.statsDisplay.paint(stats,modes,activeWindow(graph,modes)); return }
     if (screen.kind === 'matrix') { paintMatrix(ctx,matrix,modes); return }
     if(screen.kind==='solver') {paintSolver(ctx,solver,memory,modes,this.measure);return}
@@ -114,7 +129,11 @@ export class Display {
       const run=program.view.kind==='run'?program.run:null
       if(run&&run.surface!=='home'&&run.pending?.kind!=='menu'&&run.pending?.kind!=='input') {
         this.graphDisplay.paint({...graph,view:graphView(run.surface==='graph'?'plot':'table')},modes,memory,stats,matrix.values)
-        if(run.surface==='graph')paintProgramDrawing(ctx,run,activeWindow(graph,modes),modes)
+        if(run.surface==='graph') {
+          const w=activeWindow(graph,modes)
+          if(program.background!==null)paintProgramDrawing(ctx,program.pictures[program.background]??[],w,modes)
+          paintProgramDrawing(ctx,run.graphics,w,modes,run.pending?.kind==='graphInput'?run.pending:undefined)
+        }
         this.setFont(11);ctx.fillStyle=palette.result;ctx.fillText(runtimeStatus(run),15,232)
       } else paintProgram(ctx,program)
       return
@@ -123,8 +142,39 @@ export class Display {
       this.setFont(12,true);ctx.fillStyle=palette.result;ctx.fillText('CATALOG',PADDING,21)
       ctx.textAlign='right';ctx.fillText(String(screen.selected+1)+'/'+catalogItems.length,WIDTH-PADDING,21);ctx.textAlign='left'
       ctx.fillStyle=palette.rule;ctx.fillRect(PADDING,31,LINE_WIDTH,1)
+      if(screen.help) {
+        const item=catalogItems[screen.selected]
+        const signature=catalogSyntax(item.token??'',item.label)
+        const cursor=screen.help.cursor
+        const left=item.label+inputText(screen.help.draft.slice(0,cursor))
+        const right=inputText(screen.help.draft.slice(cursor))
+        const offset=Math.max(0,this.measure(left,14)-274)
+        ctx.save();ctx.beginPath();ctx.rect(PADDING,37,LINE_WIDTH,30);ctx.clip()
+        this.setFont(14);ctx.fillStyle=palette.text;ctx.fillText(left+right,PADDING-offset,55)
+        ctx.fillStyle=palette.result;ctx.fillRect(PADDING+this.measure(left,14)-offset,57,8,1)
+        ctx.restore()
+        programErrorLines(signature).forEach((line,i)=>this.menuLine(i+2,line))
+        this.setFont(11);ctx.fillStyle=palette.muted;ctx.fillText('CLEAR Back     ENTER Paste',PADDING,232)
+        return
+      }
       const first=Math.floor(screen.selected/catalogRows)*catalogRows
       catalogItems.slice(first,first+catalogRows).forEach(({label},i)=>this.menuLine(i,label,first+i===screen.selected))
+      return
+    }
+    if(screen.kind==='programExport'||screen.kind==='programFileError') {
+      this.setFont(12,true);ctx.fillStyle=palette.result
+      ctx.fillText(screen.kind==='programExport'?'EXPORT .8XP':'PROGRAM FILE ERROR',PADDING,21)
+      ctx.fillStyle=palette.rule;ctx.fillRect(PADDING,31,LINE_WIDTH,1)
+      if(screen.kind==='programExport') {
+        const names=programNames(program)
+        const first=Math.max(0,screen.selected-7)
+        if(!names.length)this.menuLine(0,'No saved programs')
+        else names.slice(first,first+8).forEach((name,i)=>this.menuLine(i,menuLabel(first+i)+':'+name,screen.selected===first+i))
+      } else {
+        const lines=programErrorLines(screen.message)
+        lines.slice(screen.offset,screen.offset+8).forEach((line,i)=>this.menuLine(i,line))
+        this.setFont(11);ctx.fillStyle=palette.muted;ctx.fillText('ENTER to return',PADDING,232)
+      }
       return
     }
     if (screen.kind === 'menu') this.paintTabs(screen)
@@ -157,6 +207,17 @@ export class Display {
     else this.paintSystemMenu(screen)
   }
 
+  private paintDrawing(graph:CalculatorStore['state']['graph'],modes:Modes,program:CalculatorStore['state']['program'],pen?:{x:string;y:string;down:boolean}):void {
+    if(program.background===null&&!program.drawing.length&&!pen)return
+    const w=activeWindow(graph,modes)
+    if(program.background!==null)paintProgramDrawing(this.context,program.pictures[program.background]??[],w,modes)
+    paintProgramDrawing(this.context,program.drawing,w,modes,pen)
+    if(pen) {
+      this.setFont(11);this.context.fillStyle=palette.result
+      this.context.fillText(pen.down?'Pen down':'Pen up',15,232)
+    }
+  }
+
   private syncReadout(home: HomeState, screen: Screen, modes: Modes): void {
     let status: string = screen.kind
     if (screen.kind === 'error') status = 'ERR:' + screen.code
@@ -176,7 +237,13 @@ export class Display {
     const program=this.store.state.program
     const run=screen.kind==='program'&&program.view.kind==='run'?program.run:null
     if(screen.kind==='program')status=run?'PROGRAM '+runtimeStatus(run):programStatus(program)
-    if(screen.kind==='catalog')status='CATALOG '+catalogItems[screen.selected].label
+    if(screen.kind==='catalog') {
+      const item=catalogItems[screen.selected]
+      status='CATALOG '+(screen.help?'Help '+catalogSyntax(item.token??'',item.label):item.label)
+    }
+    if(screen.kind==='programExport')status='EXPORT .8xp '+(programNames(this.store.state.program)[screen.selected]??'No saved programs')
+    if(screen.kind==='programFileError')status=screen.message
+    if(screen.kind==='drawPen')status='Pen '+(screen.down?'down':'up')+' X='+screen.x+' Y='+screen.y
     if (screen.kind === 'pieces') status = 'PIECEWISE ' + screen.count + ' pieces'
     else if (screen.kind === 'wizard') status = screen.name + ' ' +
       (probabilityFields[screen.name][screen.selected] ?? 'Paste')

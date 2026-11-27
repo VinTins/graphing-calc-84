@@ -1,28 +1,38 @@
 import { argumentsOf } from './basic-source'
+import { clockTextValues,clockValues } from './catalog-commands'
+import { clockCommand } from './clock-commands'
 import type { CalculatorStore } from './calculator-state'
 import { CalcError } from './errors'
 import { formatAnswer } from './format'
+import { financeFunctions,financeValue,isFinanceVariable,tvmFunctions,type FinanceState } from './finance'
 import { GraphMath } from './graph-math'
 import { evaluate,type Evaluation } from './math'
 import { matrixCommands,matrixNames } from './matrix-catalog'
-import { asReal,D,decode,type Value } from './numbers'
+import { asReal,D,decode,encode,type Scalar,type Value } from './numbers'
 import { colorCommands,isStringLiteral,isStringName,stringLimit } from './program-commands'
-import { functionNames,inputText,isToken } from './tokens'
+import { functionNames,inputText,isDmsSecond,isToken } from './tokens'
+import { isSystemValue } from './system-labels'
+import { storeSystemVariable } from './system-variables'
 
-type WorkingKey='memory'|'graph'|'matrix'|'stats'|'program'|'modes'
+type WorkingKey='home'|'memory'|'graph'|'matrix'|'stats'|'program'|'modes'
 export type WorkingState={-readonly [K in WorkingKey]:CalculatorStore['state'][K]}
 type BasicValue={text:string}|{result:Evaluation}
 export type SpecialFunction=(name:string,arguments_:string[][])=>InstanceType<typeof D>|undefined
 
-const specialTokens=['length(','inString(','expr(','pxl-Test(','sub(','eval(','getKey',...colorCommands]
+const numericSpecialFunctions=new Set(['length(','inString(','expr(','pxl-Test(',
+  ...clockValues.filter(name=>name.endsWith('(')),...financeFunctions.map(name=>name+'(')])
+const specialTokens=['sub(','eval(','getKey','toString(', ...clockValues,...clockTextValues,...colorCommands,...tvmFunctions]
 export function needsBasicExpression(tokens:readonly string[],stringAns?:string):boolean {
-  return tokens.some(token=>token==='"'||isStringLiteral(token)||isStringName(token)||
-    (token==='Ans'&&stringAns!==undefined)||specialTokens.includes(token))
+  return tokens.some((token,i)=>token==='"'&&!isDmsSecond(tokens,i)||isStringLiteral(token)||isStringName(token)||
+    (token==='Ans'&&stringAns!==undefined)||specialTokens.includes(token)||numericSpecialFunctions.has(token)||isFinanceVariable(token))||
+    (tokens.includes('→')&&isSystemValue(tokens.at(-1)))
 }
 
 const literal=(tokens:readonly string[]):string=>inputText(tokens).replace(/⁻/gu,'−')
 const numericTokens=(value:InstanceType<typeof D>):string[]=>Array.from(value.toString().replace('e+','e'),char=>char==='e'?'EE':char==='-'?'neg':char)
 const wrapped=(number:InstanceType<typeof D>):string[]=>['(',...numericTokens(number),')']
+const wrapRealValue=(value:Scalar|Scalar[]):string[]=>Array.isArray(value)
+  ?['{',...value.flatMap((item,i)=>[...(i?[',']:[]),...numericTokens(item.re)]),'}']:wrapped(value.re)
 const int=(data:InstanceType<typeof D>,minimum:number,maximum:number):number=>{
   if(!data.isInteger()||data.lt(minimum)||data.gt(maximum))throw new CalcError('DOMAIN',0)
   return data.toNumber()
@@ -43,8 +53,8 @@ export function applyBasicNumber(state:WorkingState,result:Evaluation):void {
 
 function maskQuoted(tokens:readonly string[]):boolean[] {
   let inside=false
-  return tokens.map(token=>{
-    if(token==='"') {inside=!inside;return true}
+  return tokens.map((token,i)=>{
+    if(token==='"'&&(inside||!isDmsSecond(tokens,i))) {inside=!inside;return true}
     return inside
   })
 }
@@ -90,7 +100,7 @@ export class BasicExpression {
     const env={...memory,matrices:matrix.values,lists:stats.lists}
     const expanded=this.specialTokens(tokens)
     if(this.state.program.stringAns!==undefined&&expanded.includes('Ans'))throw new CalcError('DATA TYPE',tokens.indexOf('Ans'))
-    const result=evaluate(expanded,env,this.classic?{...modes,entry:'CLASSIC'}:modes,new GraphMath(graph,modes,env).reference)
+    const result=evaluate(expanded,env,this.classic?{...modes,entry:'CLASSIC'}:modes,new GraphMath(graph,modes,env,stats).reference)
     if(result.seed&&result.seed!==memory.seed)this.state.memory={...memory,seed:result.seed}
     return result
   }
@@ -101,21 +111,36 @@ export class BasicExpression {
       const token=tokens[i],color=colorCommands.indexOf(token as typeof colorCommands[number])
       if(token==='getKey')result.push(...wrapped(new D(this.readKey())))
       else if(color>=0)result.push(...wrapped(new D(color+10)))
-      else if(['length(','inString(','expr(','pxl-Test('].includes(token)) {
-        let depth=1,quoted=false,end=i+1
+      else if(isFinanceVariable(token))result.push(...wrapped(new D(this.state.program.finance.values[token.slice(4) as keyof FinanceState['values']])))
+      else if(!token.endsWith('(')&&(clockValues as readonly string[]).includes(token)) {
+        result.push(...wrapRealValue(this.clockValue(token,[]) as Scalar|Scalar[]))
+      }
+      else if(numericSpecialFunctions.has(token)||(tvmFunctions as readonly string[]).includes(token)) {
+        const tvm=(tvmFunctions as readonly string[]).includes(token)
+        if(tvm&&tokens[i+1]!=='(') {
+          result.push(...wrapRealValue(financeValue(token,[],this.state.program.finance) as Scalar))
+          continue
+        }
+        const start=i+(tvm?2:1)
+        let depth=1,quoted=false,end=start
         for(;end<tokens.length;end++) {
           const item=tokens[end]
-          if(item==='"')quoted=!quoted
+          if(item==='"'&&(quoted||!isDmsSecond(tokens,end)))quoted=!quoted
           if(quoted)continue
           if(item.endsWith('('))depth++
           else if(item===')'&&--depth===0)break
         }
-        const args=argumentsOf(tokens.slice(i+1,end))
-        const value=this.functionValue(token,args)
-        result.push(...wrapped(value));i=end
+        const args=argumentsOf(tokens.slice(start,end)),name=token.slice(0,-1)
+        const value=(clockValues as readonly string[]).includes(token)?this.clockValue(token,args):
+          tvm||(financeFunctions as readonly string[]).includes(name)?financeValue(tvm?token:name,args.map(arg=>this.numericValue(arg)),this.state.program.finance):undefined
+        result.push(...(value?wrapRealValue(value as Scalar|Scalar[]):wrapped(this.functionValue(token,args))));i=end
       } else result.push(token)
     }
     return result
+  }
+
+  private clockValue(token:string,args:string[][]) {
+    return clockCommand(token,args.map(arg=>this.real(arg)),this.state.modes.clock)
   }
 
   private functionValue(token:string,args:string[][]):InstanceType<typeof D> {
@@ -139,7 +164,8 @@ export class BasicExpression {
 
   private stringCandidate(tokens:readonly string[]):boolean {
     const first=tokens[0]
-    if(first==='"'||first==='sub('||first==='eval('||isStringName(first)||isStringLiteral(first))return true
+    if(first==='"'||first==='sub('||first==='eval('||first==='toString('||
+        (clockTextValues as readonly string[]).includes(first)||isStringName(first)||isStringLiteral(first))return true
     return first==='Ans'&&this.state.program.stringAns!==undefined
   }
 
@@ -148,6 +174,14 @@ export class BasicExpression {
     const sum=outside(tokens,token=>token==='+')
     if(sum>=0)return this.string(tokens.slice(0,sum))+this.string(tokens.slice(sum+1))
     if(isStringLiteral(first)&&tokens.length===1)return first.slice(7)
+    if((clockTextValues as readonly string[]).includes(first))
+      return this.clockValue(first,argumentsOf(tokens.slice(1),true)) as string
+    if(first==='toString(') {
+      const args=argumentsOf(tokens.slice(1),true)
+      if(args.length<1||args.length>2)throw new CalcError('ARGUMENT',0)
+      const value=this.numericValue(args[0]),format=args[1]?int(this.real(args[1]),0,1):0
+      return formatAnswer(encode(value),this.state.modes,format?'decimal':undefined)
+    }
     if(first==='"') {
       const end=tokens.indexOf('"',1)
       if(end>=0&&end!==tokens.length-1)throw new CalcError('SYNTAX',end+1)
@@ -207,6 +241,21 @@ export class BasicExpression {
       const text=this.string(tokens.slice(0,arrow))
       this.storeString(tokens[arrow+1],text)
       return {text}
+    }
+    if(arrow>=0&&isSystemValue(tokens[arrow+1])) {
+      if(arrow!==tokens.length-2)throw new CalcError('SYNTAX',arrow+2)
+      const value=this.numeric(tokens.slice(0,arrow))
+      this.state.graph=storeSystemVariable(tokens[arrow+1],asReal(decode(value.value),arrow),this.state.graph,this.state.modes)
+      return {result:value}
+    }
+    const target=tokens[arrow+1]
+    if(arrow>=0&&isFinanceVariable(target)) {
+      if(arrow!==tokens.length-2)throw new CalcError('SYNTAX',arrow+2)
+      const value=this.numeric(tokens.slice(0,arrow)),amount=asReal(decode(value.value),arrow)
+      const {program}=this.state,field=target.slice(4)
+      if((field==='P/Y'||field==='C/Y')&&amount.lte(0))throw new CalcError('DOMAIN',arrow)
+      this.state.program={...program,finance:{...program.finance,values:{...program.finance.values,[field]:amount.toString()}}}
+      return {result:value}
     }
     const value=this.read(tokens)
     if('text' in value) {

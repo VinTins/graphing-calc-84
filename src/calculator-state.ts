@@ -53,7 +53,10 @@ export type Screen =
   | { kind: 'matrix' }
   | { kind: 'solver' }
   | { kind:'program' }
-  | { kind:'catalog';selected:number;origin:CatalogOrigin }
+  | { kind:'programExport';selected:number }
+  | { kind:'programFileError';message:string;offset:number }
+  | {kind:'drawPen';x:string;y:string;down:boolean}
+  | { kind:'catalog';selected:number;origin:CatalogOrigin;help?:{draft:string[];cursor:number} }
   | { kind: 'mem' | 'reset'; selected: number }
   | { kind: 'error'; code: ErrorName; at: number; selected: number; fromGraph?: boolean; fromStats?: boolean; fromMatrix?: boolean; fromSolver?:boolean; fromProgram?:{name:string;line:number} }
   | { kind: 'menu'; group: MenuGroup; tab: number; selected: number; fromGraph?: boolean; fromStats?:boolean; fromProgram?:boolean }
@@ -155,10 +158,12 @@ const screen: Slice<Screen> = {
     const data = record(value)
     if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph' || data.kind === 'stats' || data.kind==='matrix'||data.kind==='solver'||data.kind==='program') return { kind: data.kind }
     if(data.kind==='catalog'&&(data.origin==='home'||data.origin==='graph'||data.origin==='program')) {
-      return {kind:'catalog',selected:index(data.selected,catalogItems.length-1),origin:data.origin}
+      const help=data.help===undefined?undefined:record(data.help),draft=help?tokens(help.draft):undefined
+      return {kind:'catalog',selected:index(data.selected,catalogItems.length-1),origin:data.origin,
+        ...(help&&draft?{help:{draft,cursor:index(help.cursor,draft.length)}}:{})}
     }
     if (data.kind === 'mem' || data.kind === 'reset') {
-      return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 2 : 1) }
+      return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 4 : 1) }
     }
     if (data.kind === 'error' && errorNames.includes(data.code as ErrorName)) {
       const fromProgram=data.fromProgram===undefined?undefined:record(data.fromProgram)
@@ -171,6 +176,14 @@ const screen: Slice<Screen> = {
         ...(data.fromSolver===true?{fromSolver:true}:{}),
         ...(fromProgram?{fromProgram:{name:fromProgram.name as string,line:index(fromProgram.line,9999)}}:{}),
       }
+    }
+    if(data.kind==='programExport')return {kind:'programExport',selected:index(data.selected,65535)}
+    if(data.kind==='programFileError'&&typeof data.message==='string'&&data.message.length<=8192)
+      return {kind:'programFileError',message:data.message,offset:index(data.offset,8192)}
+    if(data.kind==='drawPen'&&typeof data.down==='boolean') {
+      const x=savedNumber(data.x),y=savedNumber(data.y)
+      if(/[;\[]/u.test(x+y))throw new Error('Invalid saved pen position.')
+      return {kind:'drawPen',x,y,down:data.down}
     }
     if (data.kind === 'menu' && typeof data.group === 'string' && Object.hasOwn(menus, data.group)) {
       const group = data.group as MenuGroup

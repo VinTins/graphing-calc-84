@@ -1,8 +1,9 @@
-import { Calculator } from './calculator'
+import { Calculator,type Modifier } from './calculator'
 import { createCalculatorStore } from './calculator-state'
 import { Display } from './display'
 import { createKeypad } from './keypad'
 import { openPersistence, type Persistence } from './persistence'
+import { MAX_PROGRAM_FILE_BYTES,ProgramFileError,readProgramFile } from './program-file'
 import { offerUpdates } from './updates'
 import './style.css'
 
@@ -13,20 +14,15 @@ const readout = element('#readout', HTMLOutputElement)
 const notice = element('#notice', HTMLDivElement)
 const update = element('#update', HTMLButtonElement)
 const fileInput = element('#restore-file', HTMLInputElement)
+const programFileInput = element('#program-file', HTMLInputElement)
 let noticeTimer: number | undefined
 let persistence: Persistence | undefined
+let syncKeys:((modifier:Modifier)=>void)|undefined
 
 const calculator = new Calculator(store, {
   backup() {
     const json = persistence?.backup() ?? JSON.stringify(store.snapshot(), null, 2)
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    const download = document.createElement('a')
-    download.href = url
-    download.download = 'graphing-calc-84-backup.json'
-    document.body.append(download)
-    download.click()
-    download.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1_000)
+    downloadFile('graphing-calc-84-backup.json',new Blob([json],{type:'application/json'}))
   },
   restore() {
     fileInput.value = ''
@@ -37,7 +33,14 @@ const calculator = new Calculator(store, {
     void persistence?.flush()
     showNotice('RAM reset complete.')
   },
-}, () => display.refresh(), showNotice)
+  importProgram() {
+    programFileInput.value=''
+    programFileInput.click()
+  },
+  saveProgram(name,data) {
+    downloadFile(name+'.8xp',new Blob([data],{type:'application/octet-stream'}))
+  },
+}, () => {display.refresh();syncKeys?.(calculator.modifier)}, showNotice)
 const display = new Display(canvas, readout, store, () => calculator.modifier)
 store.subscribe(() => display.refresh())
 display.refresh()
@@ -54,10 +57,15 @@ async function start() {
   }
   calculator.resumeProgram()
 
-  createKeypad(keypad, id => calculator.press(id))
+  syncKeys=createKeypad(keypad,id=>calculator.press(id))
+  syncKeys(calculator.modifier)
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0]
     if (file) void restoreFile(file)
+  })
+  programFileInput.addEventListener('change',()=>{
+    const file=programFileInput.files?.[0]
+    if(file)void importProgramFile(file)
   })
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     await offerUpdates(navigator.serviceWorker, import.meta.env.BASE_URL, update,
@@ -65,6 +73,25 @@ async function start() {
       () => window.location.reload(),
     ).catch(() => showNotice('Offline setup could not finish. Reload while online.'))
   }
+}
+
+function downloadFile(name:string,data:Blob) {
+  const url=URL.createObjectURL(data),link=document.createElement('a')
+  link.href=url
+  link.download=name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(()=>URL.revokeObjectURL(url),1_000)
+}
+
+async function importProgramFile(file:File) {
+  try {
+    if(file.size>MAX_PROGRAM_FILE_BYTES)throw new ProgramFileError('This file is too large for a single .8xp program.')
+    const program=readProgramFile(new Uint8Array(await file.arrayBuffer()))
+    calculator.importProgram(program)
+    if(await persistence?.flush()!==false)showNotice('Imported '+program.name+'.8xp')
+  } catch(error) {calculator.showProgramFileError(error)}
 }
 
 async function restoreFile(file: File) {

@@ -27,16 +27,20 @@ const colors: Readonly<Record<string,string>> = {Gray:'#456365',Light:'#b5c8c3',
 export const HORIZONTAL_HOME_TOP=161
 
 interface Frame { left:number; top:number; width:number; height:number }
+type ProjectedPoint=Point&{px:number;py:number}
+type ProjectedSeries=(ProjectedPoint|null|undefined)[]
 interface PlotCache {
   equations: GraphState['equations']
   windows: GraphState['windows']
+  sequenceOffset: number
   format: GraphState['format']
   modes: Modes
   memory: MemoryState
   stats: StatsState
   matrices:MatrixValues
   width: number
-  points: Map<number,(Point|undefined)[]>
+  points: Map<number,ProjectedSeries>
+  refine?:()=>void
   statPlots: PlotSeries[]
   density?: {points:Point[];area:string}
   started: number
@@ -63,8 +67,11 @@ export function graphStatus(graph:GraphState,modes:Modes): string {
 
 export class GraphDisplay {
   private cache?: PlotCache
+  private scheduled?:PlotCache
+  get pending():boolean {return !!this.cache?.refine}
 
-  constructor(private readonly ctx:CanvasRenderingContext2D, private readonly measure:(text:string,size:number)=>number) {}
+  constructor(private readonly ctx:CanvasRenderingContext2D, private readonly measure:(text:string,size:number)=>number,
+    private readonly onRefine:()=>void) {}
 
   paint(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues): void {
     const panel=graph.view.panel
@@ -122,7 +129,8 @@ export class GraphDisplay {
 
   private equations(graph:GraphState,modes:Modes): void {
     const {view}=graph
-    const names=equationLabels[modes.graph]
+    const names=modes.graph==='SEQ'&&graph.sequenceOffset?equationLabels.SEQ.map(name=>
+      name.replace('(n)','(n+'+graph.sequenceOffset+')')):equationLabels[modes.graph]
     const equations=graph.equations[modes.graph]
     const start=Math.max(0,view.row-5)
     let top=39
@@ -213,19 +221,55 @@ export class GraphDisplay {
     })
   }
 
-  private sample(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,width:number): PlotCache {
+  private sample(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,width:number,
+    px:(n:Decimal)=>number,py:(n:Decimal)=>number): PlotCache {
     const cached=this.cache
-    if (cached?.equations===graph.equations&&cached.windows===graph.windows&&cached.format===graph.format&&
+    if (cached?.equations===graph.equations&&cached.windows===graph.windows&&cached.format===graph.format&&cached.sequenceOffset===graph.sequenceOffset&&
         cached.modes===modes&&cached.memory===memory&&cached.stats===stats&&cached.matrices===matrices&&cached.width===width) return cached
     const engine=new GraphMath(graph,modes,{...memory,matrices},stats)
-    const points=new Map(engine.curves().map(curve=>[curve,engine.sample(curve,width)]))
+    const curves=engine.curves(),parameters=engine.sampleParameters(width)
+    // Draw a sparse first pass at the real sample coordinates, then fill in the remaining points.
+    const budget=132,steps=Math.max(1,Math.ceil(parameters.length*curves.length/budget))
+    const points=new Map<number,ProjectedSeries>(curves.map(curve=>[curve,Array<ProjectedPoint|null|undefined>(parameters.length)]))
+    const sample=(curve:number,index:number)=>{
+      const point=engine.safePoint(curve,parameters[index])
+      points.get(curve)![index]=point?{...point,px:px(point.x),py:py(point.y)}:null
+    }
+    const missing:number[]=[]
+    for(let i=0;i<parameters.length;i++) {
+      if(i%steps===0||i===parameters.length-1)for(const curve of curves)sample(curve,i)
+      else if(curves.length)missing.push(i)
+    }
     const statPlots=plotIndices(stats).flatMap(index=>{
       try {return [buildStatPlot(stats,index,engine.window)]}
       catch(error) {if(error instanceof CalcError)return [];throw error}
     })
     const density=this.sampleDensity(stats,engine,width)
-    this.cache={equations:graph.equations,windows:graph.windows,format:graph.format,modes,memory,stats,matrices,width,points,statPlots,density,started:Date.now()}
-    return this.cache
+    const result:PlotCache={equations:graph.equations,windows:graph.windows,format:graph.format,sequenceOffset:graph.sequenceOffset,
+      modes,memory,stats,matrices,width,points,statPlots,density,started:Date.now()}
+    let refined=0
+    if(missing.length)result.refine=()=>{
+      const start=performance.now(),size=missing.length*curves.length
+      do {
+        const index=missing[Math.floor(refined/curves.length)],curve=curves[refined%curves.length]
+        sample(curve,index)
+        refined++
+      } while(refined<size&&performance.now()-start<9)
+      if(refined===size)result.refine=undefined
+    }
+    this.cache=result
+    return result
+  }
+
+  private scheduleRefinement(cache:PlotCache):void {
+    if(!cache.refine||this.scheduled===cache)return
+    this.scheduled=cache
+    requestAnimationFrame(()=>{
+      if(this.scheduled===cache)this.scheduled=undefined
+      if(this.cache!==cache||!cache.refine)return
+      cache.refine()
+      this.onRefine()
+    })
   }
 
   private sampleDensity(stats:StatsState,engine:GraphMath,width:number): PlotCache['density'] {
@@ -340,7 +384,10 @@ export class GraphDisplay {
       this.line(px(low),py(low),px(high),py(high))
     }
 
-    const {points,statPlots,density,started}=this.sample(graph,modes,memory,stats,matrices,frame.width)
+    const cache=this.sample(graph,modes,memory,stats,matrices,frame.width,px,py)
+    this.scheduleRefinement(cache)
+    const {points,statPlots,density,started}=cache
+    const jumpHeight=dy.times(2)
     let animated=0
     for (const [curve,series] of points) {
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,curve)]
@@ -359,36 +406,38 @@ export class GraphDisplay {
         const left=integral?D.min(...integral):xi
         const right=integral?D.max(...integral):xa
         const edge=integral?py(new D(0)):style==='shade↑'?frame.top:frame.top+frame.height
-        const portion=series.filter((point):point is Point=>point!==undefined&&point.x.gte(left)&&point.x.lte(right))
+        const portion=series.filter((point):point is ProjectedPoint=>!!point&&point.x.gte(left)&&point.x.lte(right))
         if (portion.length>1) {
           ctx.beginPath()
-          ctx.moveTo(px(portion[0].x),edge)
-          for (const point of portion) ctx.lineTo(px(point.x),py(point.y))
-          ctx.lineTo(px(portion.at(-1)!.x),edge)
+          ctx.moveTo(portion[0].px,edge)
+          for (const point of portion) ctx.lineTo(point.px,point.py)
+          ctx.lineTo(portion.at(-1)!.px,edge)
           ctx.closePath()
           ctx.globalAlpha=.24
           ctx.fill()
           ctx.globalAlpha=1
         }
       }
-      let prior:Point|undefined
+      let prior:ProjectedPoint|undefined
       ctx.beginPath()
       for (const point of series.slice(0,cutoff)) {
-        if (!point) {prior=undefined;continue}
-        const x=px(point.x),y=py(point.y)
-        const jumped=prior && format.asymptotes==='On' && prior.y.isNeg()!==point.y.isNeg() && point.y.minus(prior.y).abs().gt(dy.times(2))
+        // Undefined means still waiting for a sample. Null is a sampled discontinuity.
+        if(point===undefined)continue
+        if(point===null) {prior=undefined;continue}
+        const x=point.px,y=point.py
+        const jumped=prior && format.asymptotes==='On' && prior.y.isNeg()!==point.y.isNeg() && point.y.minus(prior.y).abs().gt(jumpHeight)
         if (style==='dot'||style==='dot-thick'||(modes.graph==='SEQ'&&format.sequence==='Time')) {
           const size=style==='dot-thick'?3:2
           ctx.fillRect(x-size/2,y-size/2,size,size)
         } else if (!prior||jumped) ctx.moveTo(x,y)
         else {
-          if (modes.graph==='SEQ'&&format.sequence==='Web') ctx.lineTo(px(point.x),py(prior.y))
+          if (modes.graph==='SEQ'&&format.sequence==='Web') ctx.lineTo(x,prior.py)
           ctx.lineTo(x,y)
         }
         prior=point
       }
       ctx.stroke()
-      if (style==='path'&&prior) ctx.fillRect(px(prior.x)-2,py(prior.y)-2,4,4)
+      if (style==='path'&&prior) ctx.fillRect(prior.px-2,prior.py-2,4,4)
     }
     for (const series of statPlots) this.drawStatPlot(series,px,py)
     if(density&&stats.shade) this.drawDensity(density.points,stats.shade,px,py)

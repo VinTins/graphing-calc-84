@@ -9,7 +9,7 @@ export const modeRows = [
   { key: 'complex', title: 'Number type', choices: ['REAL', 'a+bi', 're^(θi)'] },
   { key: 'split', title: 'Display', choices: ['FULL', 'HORIZONTAL', 'GRAPH-TABLE'] },
   { key: 'fraction', title: 'Fraction type', choices: ['n/d', 'Un/d'] },
-  { key: 'answer', title: 'Answers', choices: ['AUTO', 'DEC'] },
+  { key: 'answer', title: 'Answers', choices: ['AUTO', 'DEC', 'FRAC-APPROX'] },
   { key: 'diagnostics', title: 'Stat diagnostics', choices: ['OFF', 'ON'] },
   { key: 'wizards', title: 'Stat wizards', choices: ['ON', 'OFF'] },
   { key: 'keepHistory', title: 'Keep history after CLEAR', choices: ['ON', 'OFF'] },

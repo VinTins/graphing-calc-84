@@ -1,6 +1,6 @@
 import type { Modifier } from './calculator'
 import type { CalculatorStore } from './calculator-state'
-import { unavailableMessage } from './availability'
+import { unsupportedMessage } from './availability'
 import { CalcError } from './errors'
 import { menuIndex,type MenuGroup } from './menus'
 import {
@@ -156,7 +156,7 @@ export class ProgramController {
       if(target===2)this.removeLine(editor)
       if(target===3)this.open({kind:'name',draft:editor.name,previous:editor.name})
     } else {
-      if(unavailableProgramTokens.has(items[target])) {this.actions.notice(unavailableMessage(7));return}
+      if(unavailableProgramTokens.has(items[target])) {this.actions.notice(unsupportedMessage);return}
       this.paste([items[target]])
       this.open({kind:'edit'})
     }

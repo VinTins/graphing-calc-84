@@ -6,10 +6,11 @@ import { initialModes } from './modes'
 import { initialStats } from './stats-state'
 import { initialMatrices } from './matrix-state'
 import { initialSolver } from './solver-state'
-import { initialPrograms } from './program-state'
+import { initialDrawing,initialPrograms } from './program-state'
 import { isTemplate } from './templates'
+import { initialFinance } from './finance'
 
-export const SCHEMA_VERSION = 8
+export const SCHEMA_VERSION = 9
 
 export interface SavedState {
   schemaVersion: number
@@ -64,6 +65,11 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
   },
   7(previous) {
     return {schemaVersion:8,slices:{...record(previous.slices),program:initialPrograms()}}
+  },
+  8(previous) {
+    const slices=record(previous.slices)
+    return {schemaVersion:9,slices:{...slices,graph:{sequenceOffset:0,...record(slices.graph)},
+      program:{...initialDrawing(),finance:initialFinance(),archived:[],...record(slices.program)}}}
   },
 }
 

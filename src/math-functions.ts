@@ -166,6 +166,13 @@ export function callFunction(name: string, args: Value[], modes: Modes, random: 
         }
         return inverseTrig(name, value, modes, at)
       case 'ln': return logarithm(value, at)
+      case 'sinh': case 'cosh': case 'tanh':
+        return real(asReal(value,at)[name]())
+      case 'asinh': case 'acosh': case 'atanh': {
+        const n=asReal(value,at)
+        if(name==='acosh'&&n.lt(1)||name==='atanh'&&n.abs().gte(1))throw new CalcError('DOMAIN',at)
+        return real(n[name]())
+      }
       case 'log': return div(logarithm(value, at), real(new D(10).ln()), at)
       case 'exp': return exponential(value)
       case '10^': return pow(real(10), value, at)

@@ -24,13 +24,13 @@ export const alphabeticalLabels = [
   'xor|xyLine',
   'YELLOW',
   'ZBox|ZDecimal|ZFrac1/2|ZFrac1/3|ZFrac1/4|ZFrac1/5|ZFrac1/8|ZFrac1/10|ZInteger|ZInterval|Zoom In|Zoom Out|ZoomFit|ZoomRcl|ZoomStat|ZoomSto|ZPrevious|ZQuadrant1|ZSquare|ZStandard|Z-Test(|ZTrig',
-  'CENTER|Seq',
+  'CENTER|Seq|FnOn|FnOff|ClrList|ZInterval|Z-Test(',
 ].flatMap(group=>group.split('|'))
 
 export const symbolLabels = [
-  '!', '"', '#', '$(', '%', '&', '′', '(', ')', '*row(', '*row+(', '+', ',', '−', '.', '÷', ':', '<', '≤',
+  '!', '"', '#', '$', '$(', '%', '&', '′', '(', ')', '*row(', '*row+(', '+', ',', '−', '.', '÷', ':', '<', '≤',
   '=', '≠', '>', '≥', '?', '[', ']', '^', '²', '³', '⁻¹', '(-)', 'ᴇ', 'ʳ', '°', '×', '∛(', 'ˣ√', '√(',
-  'π', 'θ', '→', '{', '}', '∟', 'ΔList(', 'Σ(', 'ᵀ', '10^(', 'e^(', 'n/d', 'Un/d', 'n/d◄►Un/d',
+  'π', 'θ', 'σ', '□', '﹢', '·', '→', '{', '}', '∟', 'ΔList(', 'Σ(', 'ᵀ', '10^(', 'e^(', 'n/d', 'Un/d', 'n/d◄►Un/d',
   '►Dec', '►DMS', '►Eff(', '►F◄D', '►Frac', '►Nom(', '►Polar', '►Rect', 'χ²cdf(', 'χ²pdf(', 'χ²-Test(', 'χ²GOF-Test',
   'ΣInt(', 'ΣPrn(',
 ] as const

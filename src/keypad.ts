@@ -1,10 +1,27 @@
 import { arrows, keyRows, type Key } from './keys'
+import type { Modifier } from './calculator'
 
 export const REPEAT_DELAY = 400
 export const REPEAT_INTERVAL = 80
 
 const arrowsById: Readonly<Record<string, string>> = {
-  up: 'Up', down: 'Down', left: 'Left', right: 'Right',
+  up: 'Up arrow', down: 'Down arrow', left: 'Left arrow', right: 'Right arrow',
+}
+const spoken:Readonly<Record<string,string>>={
+  '2nd':'Second function','ALPHA':'Alpha','A-LOCK':'Alpha lock','Y=':'Y equals','X,T,θ,n':'Graph variable X, T, theta, or n',
+  'STO→':'Store','RCL':'Recall','PRGM':'Program','VARS':'Variables','DISTR':'Distribution','TBLSET':'Table setup',
+  'DEL':'Delete','INS':'Insert','SIN':'Sine','COS':'Cosine','TAN':'Tangent','SIN⁻¹':'Inverse sine',
+  'COS⁻¹':'Inverse cosine','TAN⁻¹':'Inverse tangent','x⁻¹':'Reciprocal','x²':'Square','√':'Square root','^':'Power',
+  '10^x':'Ten to a power','e^x':'E to a power','EE':'Scientific exponent','π':'Pi','θ':'Theta',
+  '÷':'Divide','×':'Multiply','−':'Subtract','(−)':'Negative sign','+':'Plus','(':'Open parenthesis',')':'Close parenthesis',
+  '[':'Open bracket',']':'Close bracket','{':'Open brace','}':'Close brace','.':'Decimal point',',':'Comma',
+  '"':'Quotation mark',':':'Colon','?':'Question mark','MEM':'Memory','ANS':'Answer','ENTRY':'Previous entry',
+}
+const speak=(label:string)=>spoken[label]??label
+
+export function keyAccessibleName(spec:Key):string {
+  return [arrowsById[spec.id]??speak(spec.label),spec.second?'Second '+speak(spec.second):'',
+    spec.alpha?'Alpha '+speak(spec.alpha):''].filter(Boolean).join(', ')
 }
 const keyboard: Readonly<Record<string, string>> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
@@ -13,7 +30,7 @@ const keyboard: Readonly<Record<string, string>> = {
   '(': 'open', ')': 'close', '.': 'decimal', ',': 'comma',
 }
 
-export function createKeypad(container: HTMLElement, press: (id: string) => void): void {
+export function createKeypad(container: HTMLElement, press: (id: string) => void): (modifier:Modifier)=>void {
   const buttons = new Map<string, HTMLButtonElement>()
   let held: { button: HTMLButtonElement; pointer: number } | undefined
   let delay: number | undefined
@@ -31,11 +48,7 @@ export function createKeypad(container: HTMLElement, press: (id: string) => void
     button.type = 'button'
     button.className = 'key' + (spec.group ? ' key-' + spec.group : '')
     button.dataset.key = spec.id
-    button.setAttribute('aria-label', [
-      arrowsById[spec.id] ?? spec.label,
-      spec.second ? '2nd ' + spec.second : '',
-      spec.alpha ? 'Alpha ' + spec.alpha : '',
-    ].filter(Boolean).join(', '))
+    button.setAttribute('aria-label',keyAccessibleName(spec))
     buttons.set(spec.id, button)
 
     if (spec.group !== 'arrow') {
@@ -53,6 +66,7 @@ export function createKeypad(container: HTMLElement, press: (id: string) => void
     }
     const cap = document.createElement('span')
     cap.className = 'cap'
+    cap.setAttribute('aria-hidden','true')
     cap.textContent = spec.label
     button.append(cap)
 
@@ -89,11 +103,15 @@ export function createKeypad(container: HTMLElement, press: (id: string) => void
       button.style.gridColumn = String(col + 1)
       container.append(button)
     }
+    if(row===1) {
+      const pad=document.createElement('div')
+      pad.className='dpad'
+      pad.setAttribute('role','group')
+      pad.setAttribute('aria-label','Direction pad')
+      for(const arrow of arrows)pad.append(buttonFor(arrow))
+      container.append(pad)
+    }
   }
-  const pad = document.createElement('div')
-  pad.className = 'dpad'
-  for (const arrow of arrows) pad.append(buttonFor(arrow))
-  container.append(pad)
 
   container.addEventListener('contextmenu', event => event.preventDefault())
   window.addEventListener('blur', stop)
@@ -115,4 +133,8 @@ export function createKeypad(container: HTMLElement, press: (id: string) => void
     const id = keyboard[event.key] ?? event.key
     buttons.get(id)?.classList.remove('pressed')
   })
+  return modifier=>{
+    buttons.get('second')?.setAttribute('aria-pressed',String(modifier==='second'))
+    buttons.get('alpha')?.setAttribute('aria-pressed',String(modifier==='alpha'||modifier==='lock'))
+  }
 }

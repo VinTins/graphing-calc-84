@@ -279,6 +279,16 @@ export class StatsController {
       this.edit({}, {columns:names,lists})
       return true
     }
+    if((testItems as readonly string[]).includes(command)) {
+      if(input.length!==1)throw new CalcError('ARGUMENT',1)
+      this.openCommand(command,2)
+      return true
+    }
+    if(isInteractive(command)&&(calcItems as readonly string[]).includes(command)) {
+      if(input.length!==1)throw new CalcError('ARGUMENT',1)
+      this.openCommand(command,1)
+      return true
+    }
     if(!(calcItems as readonly string[]).includes(command)||isInteractive(command))return false
     const schema=statFields(command)
     const entries=splitArguments(input.slice(1))

@@ -29,6 +29,7 @@ export class ProgramRuntime {
     this.lastKey=0
     clearTimeout(this.timer)
     const run=newRun(name),state={...this.store.state}
+    run.graphics=structuredClone(state.program.drawing)
     try {
       this.machine.program(state,name)
     } catch(error) {
@@ -117,7 +118,8 @@ export class ProgramRuntime {
   }
 
   private save(state:WorkingState,run:ProgramRun):void {
-    this.store.patch({memory:state.memory,graph:state.graph,matrix:state.matrix,stats:state.stats,program:{...state.program,run}})
+    this.store.patch({home:state.home,memory:state.memory,graph:state.graph,matrix:state.matrix,stats:state.stats,modes:state.modes,
+      program:{...state.program,run,drawing:run.graphics}})
   }
 
   private pump():void {

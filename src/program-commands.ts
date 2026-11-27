@@ -4,13 +4,12 @@ export const ioCommands=['Input','Prompt','Disp','DispGraph','DispTable','Output
   'GetCalc(','Get(','Send(','eval('] as const
 export const colorCommands=['BLUE','RED','BLACK','MAGENTA','GREEN','ORANGE','BROWN','NAVY','LTBLUE','YELLOW',
   'WHITE','LTGRAY','MEDGRAY','GRAY','DARKGRAY'] as const
-export const drawCommands=['ClrDraw','Line(','Horizontal','Vertical','Tangent(','DrawF','DrawInv','Shade(','Circle(','Text(','Pen'] as const
+export const drawCommands=['ClrDraw','Line(','Horizontal','Vertical','Tangent(','DrawF','DrawInv','Shade(','Circle(','Text(','TextColor(','Pen'] as const
 export const pointCommands=['Pt-On(','Pt-Off(','Pt-Change(','Pxl-On(','Pxl-Off(','Pxl-Change(','pxl-Test('] as const
 export const drawStoreCommands=['StoPic','RclPic','StoGDB','RclGDB','BackgroundOn','BackgroundOff'] as const
 export const stringCommands=['length(','sub(','inString(','expr(','Equ►String(','String►Equ('] as const
 export const stringNames=Array.from('1234567890',n=>'Str'+n)
-export const unavailableProgramTokens=new Set<string>(['Get(','GetCalc(','Send(','OpenLib(','ExecLib(','Pen',
-  'StoGDB','RclGDB','BackgroundOn','BackgroundOff'])
+export const unavailableProgramTokens=new Set<string>(['Get(','GetCalc(','Send(','OpenLib(','ExecLib(','Pen'])
 export const programCommandTokens=[...controlCommands,...ioCommands,...colorCommands,...drawCommands,...pointCommands,...drawStoreCommands,
   ...stringCommands,...stringNames,'Wait','Trace','AxesOn','AxesOff','PlotsOn','PlotsOff','FnOn','FnOff'] as const
 export const isProgramName=(value:unknown):value is string=>typeof value==='string'&&/^[A-Zθ][A-Zθ0-9]{0,7}$/u.test(value)

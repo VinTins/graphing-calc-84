@@ -1,5 +1,6 @@
 import { CalcError } from './errors'
 import { END,isTemplate } from './templates'
+import { isDmsSecond } from './tokens'
 
 export interface Instruction {
   tokens:string[]
@@ -22,7 +23,7 @@ function parts(tokens:readonly string[],separator:string):Group[] {
   let quoted=false
   const stack:string[]=[]
   for(const [i,token] of tokens.entries()) {
-    if(token==='"')quoted=!quoted
+    if(token==='"'&&(quoted||!isDmsSecond(tokens,i)))quoted=!quoted
     if(!quoted&&token===separator&&(separator===':'||!stack.length)) {
       groups.push({tokens:[],start:i+1});stack.length=0;continue
     }
@@ -42,7 +43,7 @@ function parts(tokens:readonly string[],separator:string):Group[] {
 export function argumentsOf(tokens:readonly string[],parenthesized=false):string[][] {
   let depth=0,quoted=false
   const trimmed=parenthesized&&tokens.at(-1)===')'&&tokens.every((token,i)=>{
-    if(token==='"')quoted=!quoted
+    if(token==='"'&&(quoted||!isDmsSecond(tokens,i)))quoted=!quoted
     if(!quoted) {
       if(token.endsWith('('))depth++
       if(token===')')depth--

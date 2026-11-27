@@ -3,6 +3,9 @@ import { distributionCommands } from './distributions'
 import { statLabels } from './stat-catalog'
 import { isMatrixName, matrixCommands, matrixTranspose } from './matrix-catalog'
 import { isProgramCall,isStringLiteral,programCommandTokens,programGlyph } from './program-commands'
+import { isGraphObject,isSystemValue } from './system-labels'
+import { extraCatalogTokens } from './catalog-commands'
+import { financeFunctions,isFinanceVariable,tvmFunctions } from './finance'
 
 type Variable = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z' | 'θ'
 type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
@@ -18,10 +21,11 @@ export const isVariable = (token: string | undefined): token is Variable =>
 export const isDigit = (token: string | undefined): token is Digit =>
   token !== undefined && digit.test(token)
 export const isReference = (token: string | undefined): boolean =>
-  token !== undefined && (reference.test(token)||isListName(token)||isMatrixName(token))
+  token !== undefined && (reference.test(token)||isListName(token)||isMatrixName(token)||isSystemValue(token))
 
 export const functionNames = [
   '√', '∛', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'log', 'ln', 'exp', '10^',
+  'sinh','cosh','tanh','asinh','acosh','atanh',
   'abs', 'round', 'iPart', 'fPart', 'int', 'min', 'max', 'lcm', 'gcd', 'remainder',
   'conj', 'real', 'imag', 'angle', 'logBASE', 'randInt', 'randNorm', 'randBin', 'randIntNoRep',
   'R►Pr', 'R►Pθ', 'P►Rx', 'P►Ry', 'fMin', 'fMax', 'nDeriv', 'fnInt', 'sum', 'Σ', 'piecewise',
@@ -32,22 +36,26 @@ export const functionNames = [
 const symbols = new Set([
   '.', '+', '-', 'neg', '×', '÷', '^', '²', '³', '⁻¹', '(', ')',
   'EE', 'π', 'e', 'i', 'Ans', '→', ',', '{', '}', '[', ']', '"', ' ', ':', '?',
+  '#','%','&','$','σ','□','﹢','·',
   'n', 'u', 'v', 'w', 'rand', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar','∟','LEFT','CENTER','RIGHT',
   '=', '≠', '>', '≥', '<', '≤', 'and', 'or', 'xor', 'not(',
   '°', '′', 'rad', '►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS',
   END, FIELD, matrixTranspose, ...matrixCommands, 'List►matr(', 'Matr►list(', ...statLabels, ...programCommandTokens,
-  ...functionNames.map(name => name + '('),
+  ...functionNames.map(name => name + '('),...extraCatalogTokens,...financeFunctions.map(name=>name+'('),
+  ...tvmFunctions,'Pmt_Bgn','Pmt_End',
 ])
 
 export function isToken(token: unknown): token is string {
   return typeof token === 'string' && (
-    symbols.has(token) || isTemplate(token) || isDigit(token) || isVariable(token) || isReference(token) || isProgramCall(token) || isStringLiteral(token)
+    symbols.has(token) || isTemplate(token) || isDigit(token) || isVariable(token) || isReference(token) ||
+    isProgramCall(token) || isStringLiteral(token) || isGraphObject(token) || isFinanceVariable(token) || /^text-char:[a-z]$/u.test(token)
   )
 }
 
 const glyphs: Readonly<Record<string, string>> = {
   neg: '⁻', '-': '−', EE: 'ᴇ',
   'asin(': 'sin⁻¹(', 'acos(': 'cos⁻¹(', 'atan(': 'tan⁻¹(',
+  'asinh(': 'sinh⁻¹(', 'acosh(': 'cosh⁻¹(', 'atanh(': 'tanh⁻¹(',
   'exp(': 'e^(', '10^(': '10^(', '10^': '10^',
   rad: 'ʳ', nthRoot: 'ˣ√', fractionBar: '⁄', mixedBar: 'ᴜ',
   and: ' and ', or: ' or ', xor: ' xor ', nPr: ' nPr ', nCr: ' nCr ',
@@ -55,5 +63,16 @@ const glyphs: Readonly<Record<string, string>> = {
 }
 
 export const glyph = (token: string): string =>
-  isTemplate(token) ? templates[token].glyph : glyphs[token] ?? programGlyph(token) ?? token
+  isTemplate(token) ? templates[token].glyph : glyphs[token] ?? programGlyph(token) ??
+    (token.startsWith('text-char:')?token.slice(10):token.startsWith('stat:')?token.slice(5):isFinanceVariable(token)?token.slice(4):token)
 export const inputText = (tokens: readonly string[]): string => tokens.map(glyph).join('')
+
+export function isDmsSecond(tokens:readonly string[],position:number):boolean {
+  let i=position-1
+  let digits=false
+  while(i>=0&&(isDigit(tokens[i])||tokens[i]==='.'||tokens[i]===' ')) {
+    digits||=isDigit(tokens[i])
+    i--
+  }
+  return digits&&(tokens[i]==='°'||tokens[i]==='′')
+}

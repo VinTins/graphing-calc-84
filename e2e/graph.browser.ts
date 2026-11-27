@@ -11,6 +11,26 @@ async function open(page:Page) {
   await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller))
 }
 
+test('draws a quick multi-curve preview, fills its sample grid, and traces the refined plot',async({page,context},info)=>{
+  await open(page)
+  const cdp=await context.newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate',{rate:4})
+  const initial=await page.evaluate(()=>{
+    const key=(id:string)=>document.querySelector<HTMLButtonElement>('[data-key="'+id+'"]')!.click()
+    for(const id of ['y-equations','variable','square','subtract','4','down','sin','variable','close','down','1','divide','variable'])
+      key(id)
+    const start=performance.now()
+    key('graph')
+    return {elapsed:performance.now()-start,resolution:document.querySelector('canvas')?.dataset.graphResolution}
+  })
+  expect(initial.resolution).toBe('preview')
+  await expect(page.locator('canvas')).toHaveAttribute('data-graph-resolution','full')
+  await expect(read(page)).toHaveAttribute('data-graph-panel','plot')
+  await press(page,'trace','3','enter')
+  await expect(read(page)).toHaveAttribute('data-graph-y','5')
+  await info.attach('first-paint-ms',{body:initial.elapsed.toFixed(1),contentType:'text/plain'})
+})
+
 test('plots a function, traces a point and completes the CALC zero prompts',async({page})=>{
   await open(page)
   await press(page,'y-equations','variable','square','subtract','4','graph')

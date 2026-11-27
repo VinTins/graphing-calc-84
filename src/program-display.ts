@@ -105,7 +105,8 @@ export function runtimeStatus(run:ProgramRun):string {
   return 'Running'
 }
 
-export function paintProgramDrawing(ctx:CanvasRenderingContext2D,run:ProgramRun,w:WindowValues,modes:Modes):void {
+export function paintProgramDrawing(ctx:CanvasRenderingContext2D,graphics:readonly ProgramGraphic[],w:WindowValues,modes:Modes,
+  pen?:{x:string;y:string}):void {
   const left=15,top=45,width=plotWidth(modes),height=plotHeight(modes)
   const dx=Number(w.Xmax)-Number(w.Xmin),dy=Number(w.Ymax)-Number(w.Ymin)
   const map=([x,y]:[string,string],space:ProgramGraphic['space']):[number,number]=>space==='pixel'
@@ -113,7 +114,7 @@ export function paintProgramDrawing(ctx:CanvasRenderingContext2D,run:ProgramRun,
     :[left+(Number(x)-Number(w.Xmin))*width/dx,top+(Number(w.Ymax)-Number(y))*height/dy]
   ctx.save();ctx.beginPath();ctx.rect(left,top,width,height);ctx.clip()
   ctx.lineWidth=1.2
-  for(const item of run.graphics) {
+  for(const item of graphics) {
     const points=item.points.map(point=>map(point,item.space)),[x,y]=points[0]
     ctx.strokeStyle=ctx.fillStyle=programColors[item.color]
     ctx.beginPath()
@@ -132,8 +133,8 @@ export function paintProgramDrawing(ctx:CanvasRenderingContext2D,run:ProgramRun,
     } else if(item.mark===1)ctx.strokeRect(x-2.5,y-2.5,5,5)
     else ctx.fillRect(Math.round(x),Math.round(y),1.5,1.5)
   }
-  if(run.pending?.kind==='graphInput') {
-    const [x,y]=map([run.pending.x,run.pending.y],'graph')
+  if(pen) {
+    const [x,y]=map([pen.x,pen.y],'graph')
     ctx.strokeStyle='#f6dd88';ctx.beginPath()
     ctx.moveTo(x-5,y);ctx.lineTo(x+5,y);ctx.moveTo(x,y-5);ctx.lineTo(x,y+5);ctx.stroke()
   }

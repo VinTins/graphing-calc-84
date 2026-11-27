@@ -52,7 +52,7 @@ describe('alphabetical CATALOG',()=>{
     const {store,notice,press,select}=setup()
     press('program','left','1','math','enter','second','0')
     select('OpenLib(')
-    expect(notice).toHaveBeenCalledWith('NOT YET AVAILABLE – coming in M7')
+    expect(notice).toHaveBeenCalledWith('This command is unavailable in the web app.')
     expect(store.state.program.programs.A).toEqual([[]])
     select('abs(')
     expect(store.state.program.programs.A).toEqual([['abs(']])
@@ -60,6 +60,31 @@ describe('alphabetical CATALOG',()=>{
     press('second','0')
     select('Pause')
     expect(store.state.program.programs.A[0]).toEqual(['abs(','Pause'])
+  })
+
+  it('shows Catalog Help for a highlighted function and pastes its typed argument',()=>{
+    const {store,press}=setup()
+    press('second','0','math','add')
+    expect(store.state.screen).toMatchObject({kind:'catalog',help:{draft:[],cursor:0}})
+    press('negate','9','close','enter','enter')
+    expect(store.state.memory.ans).toBe('9')
+    expect(store.state.home.transcript.at(-1)?.tokens).toEqual(['abs(','neg','9',')'])
+  })
+
+  it('dispatches mode, zoom and statistics commands from the alphabetical list',()=>{
+    const {store,press,select}=setup()
+    press('second','0');select('Degree');press('enter')
+    expect(store.state.modes.angle).toBe('DEGREE')
+    press('second','0');select('ZQuadrant1');press('enter')
+    expect(store.state.graph.windows.FUNC?.Xmin).toBe('0')
+    press('second','mode','second','0');select('ANOVA(');press('enter')
+    expect(store.state.stats.view).toMatchObject({panel:'form',command:'ANOVA'})
+  })
+
+  it('keeps only the calculator hardware entries unavailable',()=>{
+    expect(catalogItems.filter(item=>!item.token).map(item=>item.label)).toEqual([
+      'ExecLib(','GarbageCollect','Get(','GetCalc(','OpenLib(','Send(',
+    ])
   })
 
   it('stores strings from the catalog, calculates their length and pastes an old string answer',()=>{

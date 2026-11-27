@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { arrows, keyRows, keys } from '../src/keys'
-import { REPEAT_DELAY, REPEAT_INTERVAL } from '../src/keypad'
+import { keyAccessibleName,REPEAT_DELAY,REPEAT_INTERVAL } from '../src/keypad'
 
 describe('keypad map', () => {
   it('keeps all ten rows and the separate four-direction pad in order', () => {
@@ -29,5 +29,13 @@ describe('keypad map', () => {
 
   it('uses the device repeat delay and interval', () => {
     expect([REPEAT_DELAY, REPEAT_INTERVAL]).toEqual([400, 80])
+  })
+
+  it('gives all 50 keys unique spoken names and separates subtraction from negation',()=>{
+    const labels=[...keys.values()].map(keyAccessibleName)
+    expect(new Set(labels).size).toBe(50)
+    expect(keyAccessibleName(keys.get('subtract')!)).toMatch(/^Subtract/)
+    expect(keyAccessibleName(keys.get('negate')!)).toMatch(/^Negative sign/)
+    expect(keyAccessibleName(keys.get('add')!)).toBe('Plus, Second Memory, Alpha Quotation mark')
   })
 })
