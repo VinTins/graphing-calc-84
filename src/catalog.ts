@@ -66,10 +66,12 @@ export const catalogRows=9
 const casItems:CatalogItem[]=casNames.map(name=>({label:casLabel(name),token:casToken(name),homeOnly:true,
   letter:name.startsWith('►')||!/[A-Z]/iu.test(name[0])?undefined:name[0].toUpperCase()}))
 const casLabels=new Set(casItems.map(item=>item.label.toLowerCase()))
+// Prime already has a symbol position in the TI-84 CATALOG.
+casLabels.delete('′')
 const extendedCatalog=[
   ...[...catalogItems.filter(item=>item.letter&&!casLabels.has(item.label.toLowerCase())),...casItems.filter(item=>item.letter)]
     .sort((a,b)=>sortKey(a.label).localeCompare(sortKey(b.label),'en',{ignorePunctuation:true,sensitivity:'base'})),
-  ...catalogItems.filter(item=>!item.letter&&!casLabels.has(item.label.toLowerCase())),...casItems.filter(item=>!item.letter),
+  ...catalogItems.filter(item=>!item.letter&&!casLabels.has(item.label.toLowerCase())),...casItems.filter(item=>!item.letter&&item.label!=='′'),
 ]
 export const catalogFor=(cas=false):readonly CatalogItem[]=>cas?extendedCatalog:catalogItems
 export function catalogJump(letter:string,cas=false):number {

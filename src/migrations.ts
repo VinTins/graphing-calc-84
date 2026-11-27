@@ -11,7 +11,7 @@ import { isTemplate } from './templates'
 import { initialFinance } from './finance'
 import { initialCas } from './cas-state'
 
-export const SCHEMA_VERSION = 10
+export const SCHEMA_VERSION = 11
 
 export interface SavedState {
   schemaVersion: number
@@ -76,6 +76,11 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
     const slices=record(previous.slices),screen=record(slices.screen)
     const next=screen.kind==='mode'&&typeof screen.row==='number'&&screen.row>=14?{...screen,row:screen.row+2}:screen
     return {schemaVersion:10,slices:{...slices,modes:{...record(slices.modes),cas:'OFF',exactApprox:'AUTO'},cas:initialCas(),screen:next}}
+  },
+  10(previous) {
+    const slices=record(previous.slices),screen=record(slices.screen)
+    const next=screen.kind==='mode'&&typeof screen.row==='number'&&screen.row>=16?{...screen,row:screen.row+1}:screen
+    return {schemaVersion:11,slices:{...slices,modes:{...record(slices.modes),showIntegrationConstant:'ON'},screen:next}}
   },
 }
 

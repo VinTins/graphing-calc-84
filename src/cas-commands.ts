@@ -1,12 +1,12 @@
 export const casTabs = {
   ALGEBRA: ['solve', 'cSolve', 'factor', 'cFactor', 'expand', 'simplify', 'propFrac', 'comDenom', 'zeros', 'nSolve', 'Solve system'],
-  CALC: ['d', '∫', 'limit', 'Σ', 'Π', 'taylor', 'deSolve', 'arcLen'],
+  CALC: ['d', '∫', 'limit', 'Σ', 'Π', 'taylor', 'deSolve', 'arcLen', '′', '∞'],
   OTHER: ['exact', '►Approx', 'Define', 'DelVar'],
 } as const
 
 export const casNames = Object.values(casTabs).flat() as readonly string[]
-export const casToken = (name: string): string => 'cas:' + name
-export const casLabel = (name: string): string => ['►Approx', 'Define', 'DelVar', 'Solve system'].includes(name) ? name : name + '('
+export const casToken = (name: string): string => name === '′' ? name : 'cas:' + name
+export const casLabel = (name: string): string => ['►Approx', 'Define', 'DelVar', 'Solve system', '′', '∞'].includes(name) ? name : name + '('
 export const casCallNames: Readonly<Record<string, string>> = {
   solve:'solve', cSolve:'csolve', factor:'factor', cFactor:'cfactor', expand:'expand',
   simplify:'simplify', propFrac:'propfrac', comDenom:'comDenom', zeros:'zeros', nSolve:'fsolve',

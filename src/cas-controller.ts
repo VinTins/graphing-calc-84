@@ -89,7 +89,7 @@ export class CasController {
     const generation = ++this.generation
     try {
       const functions = new Set([...bindings.values()].filter(binding=>binding.parameters).map(binding=>calculatorName(binding.name).toLowerCase()))
-      const input = compileCas(tokens,cas.ans??toGiac(memory.ans),functions,modes.exactApprox)
+      const input = compileCas(tokens,cas.ans??toGiac(memory.ans),functions,modes.exactApprox,modes.showIntegrationConstant==='ON')
       const next = { ...cas.bindings }
       const variables = { ...memory.variables }
       let result = 'Done', raw: string | undefined, numeric: string | undefined
@@ -107,8 +107,11 @@ export class CasController {
         this.warmed = true
         raw = reply.result
         if(input.numericSolve&&(!raw||!casReal(raw)))throw new CalcError('NO SIGN CHNG',0)
-        if (!raw || raw === 'undef' || raw.length>8192) throw new CalcError(raw && raw.length>8192?'MEMORY':'SYNTAX',0)
-        if (raw === 'infinity' && !tokens.includes('cas:limit')) throw new CalcError('DIVIDE BY 0',0)
+        const limit = tokens.includes('cas:limit')
+        if (!raw || (!limit && raw === 'undef') || raw.length>8192) throw new CalcError(raw && raw.length>8192?'MEMORY':'SYNTAX',0)
+        if (raw === 'infinity' && !limit) throw new CalcError('DIVIDE BY 0',0)
+        if (limit && (raw === 'infinity' || raw.startsWith('bounded_function('))) raw = 'undef'
+        if (tokens.includes('cas:deSolve') && !/\bc_1\b/u.test(raw)) raw = raw.replace(/\bc_0\b/gu,'gc_ode_c')
         const asNumber = casReal(reply.approximate)
         if (asNumber) {
           const candidate = new D(asNumber).toString()

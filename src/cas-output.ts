@@ -28,7 +28,8 @@ function read(input: string): Node {
     const token = tokens[cursor++]
     if (!token) throw new Error('Missing CAS output.')
     let left: Node
-    if (token === '-') left = { kind:'unary', operator:token, value:expression(6) }
+    if (token === '+') left = expression(6)
+    else if (token === '-') left = { kind:'unary', operator:token, value:expression(6) }
     else if (token === '(') {
       left = { kind:'group', value:expression(1) }
       if (tokens[cursor++] !== ')') throw new Error('Invalid CAS parentheses.')
@@ -52,11 +53,20 @@ function flat(node: Node): string {
     case 'binary': return flat(node.left) + ' ' + node.operator + ' ' + flat(node.right)
     case 'unary': return node.operator + flat(node.value)
     case 'group': return '('+flat(node.value)+')'
-    case 'call': return node.name+'('+node.args.map(flat).join(',')+')'
+    case 'call': {
+      const arg = node.args[0]
+      if (node.name === 'exp' && node.args.length === 1) {
+        if (arg.kind === 'value' && arg.value === '1') return 'e'
+        return 'e^'+(arg.kind === 'value' || arg.kind === 'group' ? flat(arg) : '('+flat(arg)+')')
+      }
+      return node.name+'('+node.args.map(flat).join(',')+')'
+    }
     case 'list': return '['+node.items.map(flat).join(',')+']'
   }
 }
-const symbols: Readonly<Record<string,string>> = { pi:'π', theta:'θ', gc_i:'i', gc_e:'e', infinity:'∞' }
+const symbols: Readonly<Record<string,string>> = {
+  pi:'π', theta:'θ', gc_i:'i', gc_e:'e', infinity:'∞', gc_integral_c:'C', gc_ode_c:'C', c_0:'C₁', c_1:'C₂',
+}
 const ops: Readonly<Record<string,string>> = { '!=':'≠','<=':'≤','>=':'≥' }
 function visual(node: Node): string[] {
   switch (node.kind) {
@@ -66,6 +76,10 @@ function visual(node: Node): string[] {
     case 'list': return ['{', ...node.items.flatMap((item,i)=>[...(i?[',']:[]),...visual(item)]), '}']
     case 'call': {
       if (node.name === 'sqrt' && node.args.length === 1) return ['mp:sqrt', ...visual(node.args[0]), 'mp:end']
+      if (node.name === 'exp' && node.args.length === 1) {
+        const arg = node.args[0]
+        return arg.kind === 'value' && arg.value === '1' ? ['e'] : ['e','mp:pow',...visual(arg),'mp:end']
+      }
       return [node.name+'(', ...node.args.flatMap((item,i)=>[...(i?[',']:[]),...visual(item)]), ')']
     }
     case 'binary': {
@@ -88,6 +102,8 @@ export function casPresentation(value: string, modes: Modes, solutions?: readonl
   try {
     const result = read(value)
     let canonical = result
+    if (result.kind === 'binary' && result.operator === '=' && result.right.kind === 'group')
+      canonical = { ...result, right:result.right.value }
     if (solutions?.length) {
       if (result.kind === 'list' && !result.items.length) canonical = { kind:'value', value:'false' }
       else if (result.kind === 'list' || solutions.length === 1) {
@@ -102,9 +118,9 @@ export function casPresentation(value: string, modes: Modes, solutions?: readonl
       }
     }
     let shown = flat(canonical)
-    if (canonical !== result) shown = shown.replace(/\s*=\s*/gu,'=')
+    if (solutions?.length && canonical !== result) shown = shown.replace(/\s*=\s*/gu,'=')
     else shown = shown.replace(/\s*([+*/^=-])\s*/gu,'$1')
-    shown = shown.replace(/\b(?:pi|theta|gc_i|gc_e|infinity)\b/gu, token=>symbols[token])
+    shown = shown.replace(/\b[A-Za-z_][A-Za-z_0-9]*\b/gu, token=>symbols[token]??token)
     const box = visual(canonical).map(token=>token === 'or'||token === 'and'?' '+token+' ':token)
     return { shown, box, ...(isCasExpression(value)?{paste:value}:{}) }
   } catch {

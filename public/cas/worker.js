@@ -17,6 +17,7 @@ const version = new Promise((resolve, reject) => {
 
 function text(expression) {
   const value = evaluateGiac('string(' + expression + ')')
+  if (value.startsWith('GIAC_ERROR: Unidirectional limits are distinct')) return 'undef'
   return JSON.parse(value).replace(/\b(?:list|matrix|seq)(?=\[)/gu, '')
 }
 

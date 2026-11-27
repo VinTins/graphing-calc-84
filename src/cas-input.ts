@@ -3,7 +3,13 @@ import { casName, isCasExpression } from './cas-state'
 import { CalcError } from './errors'
 import { templateSpan, isTemplate } from './templates'
 
-interface Environment { ans: string; functions: ReadonlySet<string>; exact: boolean }
+interface Environment {
+  ans: string
+  functions: ReadonlySet<string>
+  exact: boolean
+  showConstant: boolean
+  odeVariable?: string
+}
 export interface CasInput {
   expression: string
   assignment?: string
@@ -34,6 +40,62 @@ function fields(tokens: readonly string[]): string[][] {
     arguments_.push(rest.slice(0, comma))
     rest = rest.slice(comma + 1)
   }
+}
+
+function variableName(token: string | undefined): string {
+  if (!token || !/^[A-Zθ]$/u.test(token)) throw new CalcError('VARIABLE', 0)
+  const name = casName(token)
+  return name === 'e' || name === 'i' ? 'gc_' + name : name
+}
+
+const calculusArguments: Readonly<Record<string, readonly number[]>> = {
+  'cas:d':[2,3], 'cas:∫':[2,3,4], 'cas:limit':[3,4], 'cas:Σ':[4], 'cas:Π':[4],
+  'cas:taylor':[3,4], 'cas:deSolve':[3], 'cas:arcLen':[4],
+}
+
+function compileCalculus(token: string, args: readonly string[][], env: Environment): string {
+  if (!calculusArguments[token].includes(args.length) || args.some(arg => !arg.length)) throw new CalcError('ARGUMENT', 0)
+  const name = casCallNames[token.slice(4)]
+  const singleVariable = (arg: readonly string[]) => {
+    if (arg.length !== 1) throw new CalcError('VARIABLE', 0)
+    return variableName(arg[0])
+  }
+  const variable = singleVariable(args[1])
+  if (token === 'cas:deSolve') {
+    const dependent = singleVariable(args[2])
+    if (dependent === variable) throw new CalcError('VARIABLE', 0)
+    const equations: string[] = []
+    let rest = args[0]
+    for (;;) {
+      const and = split(rest, 'and')
+      equations.push(compile(and < 0 ? rest : rest.slice(0, and), {...env, odeVariable:dependent}))
+      if (and < 0) break
+      rest = rest.slice(and + 1)
+    }
+    if (equations.length > 3) throw new CalcError('ARGUMENT', 0)
+    const conditions = equations.length === 1 ? equations[0] : '[' + equations.join(',') + ']'
+    return '(' + dependent + '=desolve(' + conditions + ',' + variable + ',' + dependent + '))'
+  }
+
+  const expression = compile(args[0], env)
+  const options = args.slice(2).map(arg => compile(arg, env))
+  if (token === 'cas:taylor') {
+    const series = 'taylor(' + [expression, variable, options[0], options[1] ?? '0'].join(',') + ')'
+    const polynomial = 'convert(' + series + ',polynom)'
+    return 'ifte(is_polynomial(' + polynomial + ',' + variable + '),' + polynomial + ',quote(' + series + '))'
+  }
+  if (token === 'cas:limit' && options.length === 2) options[1] = 'sign(' + options[1] + ')'
+  if (token === 'cas:d' && /^-\d+$/u.test(options[0] ?? '')) {
+    const order = -Number(options[0])
+    if (expression.length + order * ('integrate(,)'.length + variable.length) > 8192) throw new CalcError('MEMORY', 0)
+    return 'integrate('.repeat(order) + expression + (',' + variable + ')').repeat(order)
+  }
+  if (token === 'cas:∫' && options.length < 2) {
+    const constant = options[0] ?? (env.showConstant ? 'gc_integral_c' : undefined)
+    const antiderivative = 'integrate(' + expression + ',' + variable + ')'
+    return constant === undefined ? antiderivative : '(' + antiderivative + '+(' + constant + '))'
+  }
+  return name + '(' + [expression, variable, ...options].join(',') + ')'
 }
 
 const numeric = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu
@@ -87,6 +149,14 @@ function compile(tokens: readonly string[], env: Environment): string {
     } else if (token === 'cas:►Approx') {
       if (i !== tokens.length - 1 || brackets.length || !afterValue) throw new CalcError('SYNTAX', i)
       out = 'evalf(' + out + ')'
+    } else if (Object.hasOwn(calculusArguments, token)) {
+      const tail = tokens.slice(i + 1)
+      const end = split(tail, ')')
+      append(compileCalculus(token, fields(end < 0 ? tail : tail.slice(0, end)), env), true, true)
+      i += end < 0 ? tail.length : end + 1
+    } else if (token === 'cas:∞') {
+      // Giac distinguishes positive infinity from the unsigned infinity it returns for some divergent limits.
+      append('(+infinity)', true, true)
     } else if (token.startsWith('cas:') || token.endsWith('(')) {
       const name = token.startsWith('cas:') ? casCallNames[token.slice(4)] : casFunctions[token.slice(0,-1)] ??
         ({'10^':'','nDeriv':'diff','fnInt':'integrate','Σ':'sum','logBASE':'logb'} as Record<string,string>)[token.slice(0,-1)]
@@ -101,11 +171,16 @@ function compile(tokens: readonly string[], env: Environment): string {
     } else if (token === 'Ans') append('(' + env.ans + ')', true, true)
     else if (token === 'π' || token === 'i' || token === 'e') append(token === 'π' ? 'pi' : token==='e'?'exp(1)':token, true, true)
     else if (/^[A-Zθ]$/u.test(token)) {
-      const name = casName(token)
-      const id = ['e','i'].includes(name)?'gc_'+name:name
-      if (env.functions.has(name) && tokens[i+1] === '(') {
-        append(id + '(', false, true); brackets.push(')'); i++
-      } else append(id, true, true)
+      const id = variableName(token)
+      const ode = id === env.odeVariable
+      let primes = ''
+      if (ode) {
+        while (tokens[i+1] === '′' || tokens[i+1] === '″') primes += tokens[++i] === '′' ? "'" : "''"
+        if (primes.length > 2) throw new CalcError('ARGUMENT', i)
+      }
+      if ((ode || env.functions.has(casName(token))) && tokens[i+1] === '(') {
+        append(id + primes + '(', false, true); brackets.push(')'); i++
+      } else append(id + primes, true, true)
     } else if (['²','³','⁻¹','!'].includes(token)) {
       if (!afterValue) throw new CalcError('SYNTAX', i)
       append(({ '²':'^2', '³':'^3', '⁻¹':'^(-1)', '!':'!' })[token]!, true)
@@ -120,18 +195,13 @@ function compile(tokens: readonly string[], env: Environment): string {
   return out + brackets.reverse().join('')
 }
 
-export function compileCas(source: readonly string[], ans: string, functions: ReadonlySet<string>, mode: 'AUTO'|'EXACT'|'APPROX'): CasInput {
+export function compileCas(source: readonly string[], ans: string, functions: ReadonlySet<string>, mode: 'AUTO'|'EXACT'|'APPROX', showConstant = true): CasInput {
   const tokens = source.filter(token => token !== ' ')
-  const env = { ans, functions, exact: mode === 'EXACT' }
-  const names = (token: string | undefined) => {
-    if (!token || !/^[A-Zθ]$/u.test(token)) throw new CalcError('VARIABLE', 0)
-    const name = casName(token)
-    return name === 'e' || name === 'i' ? 'gc_' + name : name
-  }
+  const env = { ans, functions, exact: mode === 'EXACT', showConstant }
   if (tokens[0] === 'cas:DelVar' || tokens[0] === 'DelVar') {
     return { expression: '0', remove: fields(tokens.slice(1)).map(field => {
       if (field.length !== 1) throw new CalcError('VARIABLE', 0)
-      return names(field[0])
+      return variableName(field[0])
     }) }
   }
   const arrow = split(tokens,'→')
@@ -142,19 +212,19 @@ export function compileCas(source: readonly string[], ans: string, functions: Re
     const input = tokens.slice(1), equals = split(input, '=')
     if (equals < 1) throw new CalcError('SYNTAX',0)
     const left = input.slice(0, equals)
-    assignment = names(left[0])
+    assignment = variableName(left[0])
     if (left.length > 1) {
       if (left[1] !== '(' || left.at(-1) !== ')') throw new CalcError('SYNTAX', 0)
       parameters = fields(left.slice(2,-1)).map(field => {
         if (field.length !== 1) throw new CalcError('VARIABLE',0)
-        return names(field[0])
+        return variableName(field[0])
       })
       if (parameters.length > 12 || new Set(parameters).size !== parameters.length) throw new CalcError('ARGUMENT', 0)
     }
     expressionTokens = input.slice(equals+1)
   } else if (arrow >= 0) {
     if (arrow !== tokens.length-2) throw new CalcError('SYNTAX', arrow)
-    assignment = names(tokens[arrow+1])
+    assignment = variableName(tokens[arrow+1])
     expressionTokens = tokens.slice(0,arrow)
   }
   let expression = compile(expressionTokens, env)
@@ -166,7 +236,7 @@ export function compileCas(source: readonly string[], ans: string, functions: Re
     if(!target||args.length!==2)throw new CalcError('ARGUMENT',0)
     const equals=split(target,'=')
     if((equals!==1&&target.length!==1)||(equals===1&&target.length<3))throw new CalcError('VARIABLE',0)
-    const name=names(target[0])
+    const name=variableName(target[0])
     const equation=compile(args[0],env)
     const guess=equals===1?','+compile(target.slice(2),env):''
     return {expression:'fsolve('+equation+','+name+guess+')',assignment,parameters,numericSolve:true}
@@ -174,10 +244,10 @@ export function compileCas(source: readonly string[], ans: string, functions: Re
   if (['cas:solve','cas:cSolve','cas:Solve system'].includes(first)) {
     const tail = expressionTokens.slice(1, expressionTokens.at(-1) === ')' ? -1 : undefined)
     const target = fields(tail)[1]
-    if (target?.length === 1) solutions = [names(target[0])]
+    if (target?.length === 1) solutions = [variableName(target[0])]
     else if (target?.[0] === '{' && target.at(-1) === '}') solutions = fields(target.slice(1,-1)).map(field => {
       if (field.length !== 1) throw new CalcError('VARIABLE',0)
-      return names(field[0])
+      return variableName(field[0])
     })
   }
   if (mode === 'APPROX' && !parameters && first!=='cas:exact') expression = 'evalf(' + expression + ')'

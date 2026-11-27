@@ -188,7 +188,7 @@ describe('whole-store saves', () => {
   it('preserves a newer save when opening it with an older app', async () => {
     const name = databaseName()
     const raw = await openDB(name, 1, { upgrade: db => db.createObjectStore('data') })
-    const newer = { schemaVersion: 11, slices: { future: { important: 10 } } }
+    const newer = { schemaVersion: SCHEMA_VERSION + 1, slices: { future: { important: 10 } } }
     await raw.put('data', newer, 'snapshot')
     const store = createCalculatorStore()
     const disk = await openPersistence(store, { name })

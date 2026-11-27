@@ -11,7 +11,7 @@ async function open(page:Page) {
   await page.locator('[data-key="enter"]').waitFor()
   await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller))
 }
-async function mode(page:Page,name:'cas'|'exactApprox',right:number) {
+async function mode(page:Page,name:'cas'|'exactApprox'|'showIntegrationConstant',right:number) {
   const row=modeRows.findIndex(item=>item.key===name)
   await page.evaluate(({row,right})=>{
     const key=(id:string)=>document.querySelector<HTMLButtonElement>('[data-key="'+id+'"]')!.click()
@@ -23,6 +23,8 @@ async function mode(page:Page,name:'cas'|'exactApprox',right:number) {
   },{row,right})
   await expect(read(page)).toHaveAttribute('data-cas-status','')
 }
+
+const calculus = (page:Page,item:string,...ids:string[]) => press(page,'apps','right',item,...ids)
 
 test('starts the CAS worker on demand offline and preserves numeric behavior with CAS off',async({page,context})=>{
   const workers:string[]=[]
@@ -164,4 +166,75 @@ test('reopens offline with a CAS definition and an exact MathPrint result',async
   await expect(read(restored)).toHaveAttribute('data-answer','Done')
   await press(restored,'alpha','cos','open','4','close','enter')
   await expect(read(restored)).toHaveAttribute('data-answer','f*4')
+})
+
+test('evaluates derivatives and both types of integrals and saves Show +C offline',async({page,context})=>{
+  await open(page)
+  await mode(page,'cas',1)
+  await calculus(page,'1','variable','power','3','right','comma','variable','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','3*x^2')
+  await calculus(page,'1','sin','variable','close','comma','variable','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','cos(x)')
+  await press(page,'9','store','alpha','program','enter')
+  await calculus(page,'2','2','variable','comma','variable','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','x^2+C')
+  await calculus(page,'2','2','variable','comma','variable','comma','5','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','x^2+5')
+  await calculus(page,'2','variable','square','comma','variable','comma','0','comma','3','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','9')
+  await mode(page,'showIntegrationConstant',1)
+  await context.setOffline(true)
+  expect((await page.reload())?.fromServiceWorker()).toBe(true)
+  await expect(read(page)).toHaveAttribute('data-cas','ON')
+  await expect(read(page)).toHaveAttribute('data-cas-status','')
+  await calculus(page,'2','2','variable','comma','variable','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','x^2')
+})
+
+test('finds two-sided, one-sided, and infinite limits and evaluates sums offline',async({page,context})=>{
+  await open(page)
+  await context.setOffline(true)
+  await mode(page,'cas',1)
+  await calculus(page,'3','sin','variable','close','divide','variable','comma','variable','comma','0','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','1')
+  const reciprocal=['1','divide','variable','comma','variable','comma','0']
+  await calculus(page,'3',...reciprocal,'comma','1','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','∞')
+  await calculus(page,'3',...reciprocal,'comma','negate','1','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','-∞')
+  await calculus(page,'3',...reciprocal,'close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','undef')
+  await calculus(page,'3','variable','comma','variable','comma','apps','right','0','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','∞')
+  await calculus(page,'3','variable','comma','variable','comma','negate','apps','right','0','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','-∞')
+  await calculus(page,'4','variable','square','comma','variable','comma','1','comma','3','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','14')
+  await calculus(page,'4','1','divide','variable','square','comma','variable','comma','1','comma','apps','right','0','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','π^2/6')
+  await calculus(page,'3','math','right','1','variable','right','divide','variable','comma','variable','comma','0','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','undef')
+})
+
+test('returns a Taylor polynomial and solves first- and second-order equations with optional initial conditions',async({page})=>{
+  await open(page)
+  await mode(page,'cas',1)
+  await calculus(page,'6','second','divide','power','variable','right','comma','variable','comma','3','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','1+x+1/2*x^2+1/6*x^3')
+  await calculus(page,'6','1','divide','variable','comma','variable','comma','3','close','enter')
+  await expect(read(page)).toHaveAttribute('data-answer','taylor(1/x,x,3,0)')
+  const y=['alpha','1'], prime=['apps','right','9'], equals=['second','math','1']
+  const and=['second','math','right','1']
+  const first=[...y,...prime,...equals,...y]
+  const second=[...y,...prime,...prime,'add',...y,...equals,'0']
+  const variables=['comma','variable','comma',...y,'close','enter']
+  const at0=['open','0','close',...equals]
+  await calculus(page,'7',...first,...variables)
+  await expect(read(page)).toHaveAttribute('data-answer','y=C*e^x')
+  await calculus(page,'7',...first,...and,...y,...at0,'2',...variables)
+  await expect(read(page)).toHaveAttribute('data-answer','y=2*e^x')
+  await calculus(page,'7',...second,...variables)
+  await expect(read(page)).toHaveAttribute('data-answer',/^(y=C₁\*cos\(x\)\+C₂\*sin\(x\)|y=C₂\*sin\(x\)\+C₁\*cos\(x\))$/u)
+  await calculus(page,'7',...second,...and,...y,...at0,'0',...and,...y,...prime,...at0,'1',...variables)
+  await expect(read(page)).toHaveAttribute('data-answer','y=sin(x)')
 })

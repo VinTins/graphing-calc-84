@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { SCHEMA_VERSION } from '../src/migrations'
 
 const base = '/graphing-calc-84/'
 const key = (page: Page, id: string) => page.locator('button[data-key="' + id + '"]')
@@ -93,7 +94,7 @@ test('MEM downloads and restores JSON and requires confirmation before a RAM res
   expect(file.suggestedFilename()).toBe('graphing-calc-84-backup.json')
   const backup = await readFile(await file.path())
   expect(JSON.parse(backup.toString())).toMatchObject({
-    schemaVersion: 10,
+    schemaVersion: SCHEMA_VERSION,
     slices: { memory: { ans: '5', variables: { A: '5' } }, home: { input: ['1', '+'], cursor: 1 } },
   })
 

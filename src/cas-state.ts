@@ -19,11 +19,12 @@ export const isCasName = (value: unknown): value is string => typeof value === '
 const words = new Set([
   ...Object.values(casFunctions), ...Object.values(casCallNames), 'pi','e','i','theta','euler_gamma','evalf','and','or','xor',
   'infinity','undef','true','false','rootof','conj','sign','abs','ceil','floor','logb',
+  'convert','polynom','is_polynomial','ifte','quote','gc_integral_c','gc_ode_c','c_0','c_1',
 ])
 
 export function isCasExpression(value: unknown): value is string {
   if (typeof value !== 'string' || !value.length || value.length > 8_192) return false
-  const pieces = value.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*|[+*/^=<>!\-()[\],]|\s+/gu)
+  const pieces = value.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z_0-9]*|[+*/^=<>!'\-()[\],]|\s+/gu)
   return pieces?.join('') === value && pieces.every(part =>
     !/^[A-Za-z_]/u.test(part) || isCasName(part) || words.has(part))
 }

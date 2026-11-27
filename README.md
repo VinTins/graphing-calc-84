@@ -107,3 +107,12 @@ Plots draw a first pass before filling in the full sample grid. Keyboard and tou
 - Press **ON** to cancel a calculation. Unfinished calculations stop after ten seconds. Mode settings, symbolic definitions, and home history are included in **MEM → Backup** and cleared by **RAM reset**.
 
 The service worker caches Giac WebAssembly during the first online load. The app runs Giac in a separate worker when you turn CAS on. **MEM → About** shows credits. The [Giac source and packaging notes](public/cas/SOURCES.txt) identify the release and checksums, and [LICENSE](LICENSE) contains GPL-3.0.
+
+## M9 calculus
+
+Turn **CAS** on and open **APPS → CALC**. You can also insert these commands from **CATALOG**.
+
+- Use `d(X³,X)` for a derivative, `∫(2X,X)` for an antiderivative, or `∫(X²,X,0,3)` for a definite integral. **MODE → Show +C** controls the default constant on new antiderivatives. An explicit third argument supplies the constant, as in `∫(2X,X,5)`.
+- In `limit(1/X,X,0,1)`, a positive fourth argument approaches from the right and a negative one approaches from the left. Omit it for a two-sided limit. **CALC → 0** inserts `∞`.
+- Use `taylor(e^X,X,3)` for the cubic Taylor polynomial centered at zero. Add a fourth argument for a different center. Use `Σ(X²,X,1,3)` to sum the first three squares.
+- For `deSolve(Y′=Y,X,Y)`, insert each prime with **CALC → 9**. Insert `and` from **2nd → MATH → LOGIC** to join an initial condition such as `Y(0)=2`. A second-order equation can include `Y(0)` and `Y′(0)` conditions.
