@@ -1,0 +1,185 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #1a1a1a;
+  --second: #4aa3df;
+  --alpha: #6cc04a;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  block-size: 100vh;
+  block-size: 100dvh;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.calculator {
+  display: grid;
+  grid-template-rows: minmax(0, 38fr) minmax(0, 62fr);
+  gap: clamp(5px, 1.2vh, 14px);
+  height: 100%;
+  width: min(100%, 640px);
+  margin-inline: auto;
+  padding: max(5px, env(safe-area-inset-top))
+    max(8px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+}
+
+.display {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+canvas {
+  display: block;
+  inline-size: min(100cqw, calc(100cqh * 4 / 3));
+  block-size: auto;
+  aspect-ratio: 4 / 3;
+  background: #102729;
+  image-rendering: pixelated;
+  border-radius: 13px;
+}
+
+.keypad {
+  display: grid;
+  grid-template: repeat(10, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr));
+  gap: clamp(3px, 0.6vmin, 6px) clamp(4px, 1.4vmin, 9px);
+  min-height: 0;
+  min-width: 0;
+}
+
+.key {
+  appearance: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  color: #f1f2f2;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  display: grid;
+  grid-template-rows: minmax(0, 0.34fr) minmax(0, 0.66fr);
+  min-height: 0;
+  min-width: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.legends {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  padding: 0 2px 1px;
+  white-space: nowrap;
+  font-size: clamp(7px, min(2.1vw, 1.3dvh), 12px);
+  font-weight: 760;
+  line-height: 1;
+}
+
+.legend-second { color: var(--second); }
+.legend-alpha { color: var(--alpha); }
+
+.cap {
+  display: grid;
+  place-items: center;
+  background: #353b40;
+  border: 1px solid #515960;
+  border-bottom: 2px solid #21272a;
+  border-radius: 6px;
+  font-size: clamp(9px, min(3.1vw, 1.9dvh), 16px);
+  font-weight: 760;
+  line-height: 1;
+  white-space: nowrap;
+  min-height: 0;
+  min-width: 0;
+}
+
+.key-number .cap { background: #d6dcde; color: #182026; border-color: #eff1f2 #d6dcde #9ea9ad; }
+.key-operator .cap, .key-enter .cap { background: #526069; border-color: #687782 #526069 #333e43; }
+.key-second .cap { background: var(--second); color: #102a37; border-color: #80c3ee #4aa3df #2c719e; }
+.key-alpha .cap { background: var(--alpha); color: #192b10; border-color: #9dd987 #6cc04a #498a31; }
+.key-operator .cap, .key-number .cap { font-size: clamp(11px, min(4vw, 2.45dvh), 20px); }
+
+.key:focus-visible, .update:focus-visible {
+  outline: 2px solid #9ce6c7;
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.key:is(:active, .pressed) .cap {
+  filter: brightness(1.22);
+  transform: translateY(1px);
+  border-bottom-width: 1px;
+}
+
+.dpad {
+  grid-area: 2 / 4 / span 2 / span 2;
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  width: min(100%, 130px);
+  align-self: stretch;
+  justify-self: center;
+  padding-block: 1px;
+}
+
+.key-arrow { display: grid; grid-template-rows: minmax(0, 1fr); }
+.key-arrow .cap { font-size: clamp(10px, 2.1dvh, 19px); }
+[data-key="up"] { grid-area: 1 / 2; }
+[data-key="left"] { grid-area: 2 / 1; }
+[data-key="right"] { grid-area: 2 / 3; }
+[data-key="down"] { grid-area: 3 / 2; }
+
+.banner {
+  z-index: 2;
+  position: absolute;
+  inset-inline: 4%;
+  margin-inline: auto;
+  border-radius: 6px;
+  padding: 6px 9px;
+  border: 1px solid #477674;
+  background: #193a3a;
+  color: #e7f5eb;
+  width: max-content;
+  max-width: 92%;
+  font: 600 clamp(10px, 2.7vw, 13px)/1.25 system-ui, sans-serif;
+  text-align: center;
+}
+
+.update { top: 4px; cursor: pointer; touch-action: manipulation; }
+.notice { bottom: 4px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rotate-screen { display: none; }
+
+@media (orientation: landscape) and (pointer: coarse) {
+  .calculator { display: none; }
+  .rotate-screen {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    margin: 0;
+    color: #e7f5eb;
+  }
+}

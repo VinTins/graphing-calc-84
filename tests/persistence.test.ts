@@ -1,0 +1,119 @@
+import 'fake-indexeddb/auto'
+import { openDB } from 'idb'
+import { describe, expect, it, vi } from 'vitest'
+import { Calculator } from '../src/calculator'
+import { createCalculatorStore } from '../src/calculator-state'
+import { openPersistence, SAVE_DELAY } from '../src/persistence'
+import { StateStore } from '../src/state-store'
+
+const actions = { backup() {}, restore() {}, reset() {} }
+const databaseName = () => crypto.randomUUID()
+
+describe('whole-store saves', () => {
+  it.each(['second', 'alpha', 'lock'])('restores exact editing state and clears %s', async modifier => {
+    const name = databaseName()
+    const store = createCalculatorStore()
+    const disk = await openPersistence(store, { name })
+    const calculator = new Calculator(store, actions, () => undefined)
+    const taps = ['5', 'store', 'alpha', 'math', 'enter', '1', '2', 'add', 'left', 'second', 'delete']
+    taps.forEach(tap => calculator.press(tap))
+    if (modifier === 'lock') calculator.press('second')
+    calculator.press(modifier === 'second' ? 'second' : 'alpha')
+    expect(calculator.modifier).toBe(modifier)
+    expect(await disk.flush()).toBe(true)
+    disk.close()
+
+    const reopened = createCalculatorStore()
+    const result = await openPersistence(reopened, { name })
+    expect(reopened.snapshot()).toEqual(store.snapshot())
+    expect(reopened.state.home).toMatchObject({ input: ['1', '2', '+'], cursor: 2, insert: true })
+    expect(reopened.state.memory).toEqual({ ans: '5', variables: { A: '5' } })
+    expect(new Calculator(reopened, actions, () => undefined).modifier).toBe('normal')
+    expect(JSON.parse(result.backup()).slices).not.toHaveProperty('modifier')
+    result.close()
+  })
+
+  it('automatically includes newly registered slices in a backup round trip', async () => {
+    const newSlice = {
+      initial: () => ({ flag: false }),
+      read(value: unknown) { return value as { flag: boolean } },
+    }
+    const store = new StateStore({ feature: newSlice })
+    const disk = await openPersistence(store, { name: databaseName() })
+    store.patch({ feature: { flag: true } })
+    const text = disk.backup()
+    store.reset()
+    expect(store.state.feature.flag).toBe(false)
+    disk.restore(text)
+    expect(store.state.feature.flag).toBe(true)
+    expect(JSON.parse(text)).toEqual({ schemaVersion: 1, slices: { feature: { flag: true } } })
+    expect(await disk.flush()).toBe(true)
+    disk.close()
+  })
+
+  it('does not mutate active state if a backup is invalid', async () => {
+    const store = createCalculatorStore()
+    const disk = await openPersistence(store, { name: databaseName() })
+    const before = store.snapshot()
+    expect(() => disk.restore('{"schemaVersion":1,"slices":{"memory":{"ans":"5","variables":{"A":"NaN"}}}}')).toThrow()
+    expect(store.snapshot()).toEqual(before)
+    disk.close()
+  })
+
+  it('writes after the 300 ms debounce and requests persistent storage once', async () => {
+    const name = databaseName()
+    const store = createCalculatorStore()
+    const persist = vi.fn(async () => true)
+    const storage = { persist } as unknown as StorageManager
+    const disk = await openPersistence(store, { name, storage })
+    store.patch({ memory: { ans: '10', variables: {} } })
+    const check = await openDB(name, 1)
+    expect(await check.get('data', 'snapshot')).toBeUndefined()
+    await vi.waitFor(async () => {
+      expect((await check.get('data', 'snapshot'))?.slices.memory.ans).toBe('10')
+    }, { timeout: SAVE_DELAY * 4 })
+    expect(persist).toHaveBeenCalledOnce()
+    disk.close()
+    const next = await openPersistence(store, { name, storage })
+    await vi.waitFor(async () => expect(await check.get('data', 'persist-requested')).toBe(true))
+    expect(persist).toHaveBeenCalledOnce()
+    next.close()
+    check.close()
+  })
+
+  it('loads and upgrades version 0 data in IndexedDB without loss', async () => {
+    const name = databaseName()
+    const store = createCalculatorStore()
+    const calculator = new Calculator(store, actions, () => undefined)
+    for (const key of ['7', 'store', 'alpha', 'math', 'enter', '3', 'multiply', '2', 'left']) calculator.press(key)
+    const expected = store.snapshot()
+    const old = { schemaVersion: 0, ...expected.slices, formerFeature: { tokens: ['A', '5'] } }
+    const raw = await openDB(name, 1, { upgrade: db => db.createObjectStore('data') })
+    await raw.put('data', old, 'snapshot')
+
+    const upgraded = createCalculatorStore()
+    const disk = await openPersistence(upgraded, { name })
+    expect(upgraded.state).toEqual(store.state)
+    expect(await disk.flush()).toBe(true)
+    expect(await raw.get('data', 'snapshot')).toEqual({
+      ...expected, slices: { ...expected.slices, formerFeature: old.formerFeature },
+    })
+    disk.close()
+    raw.close()
+  })
+
+  it('preserves a newer save when opening it with an older app', async () => {
+    const name = databaseName()
+    const raw = await openDB(name, 1, { upgrade: db => db.createObjectStore('data') })
+    const newer = { schemaVersion: 9, slices: { future: { important: 10 } } }
+    await raw.put('data', newer, 'snapshot')
+    const store = createCalculatorStore()
+    const disk = await openPersistence(store, { name })
+    store.patch({ memory: { ans: '5', variables: {} } })
+    expect(await disk.flush()).toBe(false)
+    expect(await raw.get('data', 'snapshot')).toEqual(newer)
+    expect(JSON.parse(disk.backup())).toEqual(newer)
+    disk.close()
+    raw.close()
+  })
+})

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1a1a1a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Calc 84" />
+    <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="%BASE_URL%icon-192.png" />
+    <title>Graphing Calc 84</title>
+  </head>
+  <body>
+    <main class="calculator" aria-label="Graphing Calc 84">
+      <div class="display">
+        <canvas width="320" height="240" aria-label="Calculator screen"></canvas>
+        <button id="update" class="banner update" hidden type="button">Update available – tap to reload</button>
+        <div id="notice" class="banner notice" hidden role="status"></div>
+      </div>
+      <div class="keypad" aria-label="Calculator keys"></div>
+      <output id="readout" class="visually-hidden" aria-live="polite"></output>
+    </main>
+    <p class="rotate-screen">Rotate your phone to portrait.</p>
+    <input id="restore-file" type="file" accept="application/json,.json" hidden />
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
