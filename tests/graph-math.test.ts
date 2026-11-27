@@ -96,7 +96,7 @@ describe('CALCULATE',()=>{
 })
 
 describe('zoom windows',()=>{
-  it('sets standard, decimal, square, trig, fitted and statistics presets',()=>{
+  it('sets standard, decimal, square, trig and fitted presets',()=>{
     const math=setup('FUNC',[['X','²']])
     expect(zoomPreset(math,'ZStandard')).toEqual(standardWindow('FUNC','RADIAN'))
     const decimal=zoomPreset(math,'ZDecimal')
@@ -106,10 +106,6 @@ describe('zoom windows',()=>{
       .toBeCloseTo(new D(square.Ymax).minus(square.Ymin).div(PLOT_HEIGHT-1).toNumber(),10)
     expect(new D(zoomPreset(math,'ZTrig').Xscl).toNumber()).toBeCloseTo(pi.div(2).toNumber(),10)
     expect(new D(zoomPreset(math,'ZoomFit').Ymax).gt(100)).toBe(true)
-    expect(()=>zoomPreset(math,'ZoomStat')).toThrow(expect.objectContaining({code:'INVALID DIM'}))
-    const stats=zoomPreset(math,'ZoomStat',[{x:new D(3),y:new D(7),p:new D(0)},{x:new D(5),y:new D(10),p:new D(0)}])
-    expect(new D(stats.Xmin).lt(3)).toBe(true)
-    expect(new D(stats.Ymax).gt(10)).toBe(true)
     expect(()=>windowBox(math.window,new D(0),new D(0),new D(1),new D(2))).toThrow(CalcError)
   })
 })

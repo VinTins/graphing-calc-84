@@ -5,7 +5,8 @@ import {
   activeWindow, curveName, enabledCurves, equationLabels, parameterName, rowForCurve, standardWindow,
   type CalcAction, type GraphMode, type GraphState, type WindowValues,
 } from './graph-state'
-import { evaluate } from './math'
+import { evaluate, type MathMemory } from './math'
+import type { StatsState } from './stats-state'
 import { numericOperation } from './math-functions'
 import type { Modes } from './modes'
 import { asReal, D, decode, pi, real, trig, type Value, zero } from './numbers'
@@ -32,10 +33,12 @@ export class GraphMath {
   private readonly active = new Set<string>()
   private readonly initial = new Map<number, Decimal[]>()
   private readonly lastTerm = new Map<number, number>()
+  private readonly memory:MathMemory
 
-  constructor(readonly graph: GraphState, readonly modes: Modes, private readonly memory: MemoryState) {
+  constructor(readonly graph: GraphState, readonly modes: Modes, memory: MemoryState, stats?:StatsState) {
     this.mode = modes.graph
     this.window = activeWindow(graph,modes)
+    this.memory={...memory,lists:stats?.lists}
   }
 
   curves(): number[] {
@@ -92,8 +95,10 @@ export class GraphMath {
   }
 
   expression(tokens: readonly string[]): Decimal {
-    return asReal(decode(evaluate(tokens,this.memory,this.modes,this.reference).value),0)
+    return asReal(this.evaluateValue(tokens),0)
   }
+
+  evaluateValue(tokens:readonly string[]):Value {return decode(evaluate(tokens,this.memory,this.modes,this.reference).value)}
 
   /** Resolve graph variables from numeric expressions and from the equation editor. */
   reference = (name: string, input: Decimal): Value | undefined => {
@@ -354,7 +359,7 @@ export function centered(window:WindowValues,x:Decimal,y:Decimal,halfX:Decimal,h
   return windowBox(window,x.minus(halfX),x.plus(halfX),y.minus(halfY),y.plus(halfY))
 }
 
-export function zoomPreset(calculator:GraphMath, name:string, statistics: readonly Point[] = []): WindowValues {
+export function zoomPreset(calculator:GraphMath, name:string): WindowValues {
   const window = calculator.window
   const origin = new D(0)
   const x = new D(window.Xmin).plus(window.Xmax).div(2)
@@ -372,12 +377,6 @@ export function zoomPreset(calculator:GraphMath, name:string, statistics: readon
     case 'ZTrig': {
       const scale=calculator.modes.angle==='DEGREE' ? new D(90) : pi.div(2)
       return centered({...window,Xscl:scale.toString(),Yscl:'1'},origin,origin,scale.times(4),new D(4))
-    }
-    case 'ZoomStat': {
-      if (!statistics.length) throw new CalcError('INVALID DIM',0)
-      const [xmin,xmax]=fit(statistics.map(point=>point.x))
-      const [ymin,ymax]=fit(statistics.map(point=>point.y))
-      return windowBox(window,xmin,xmax,ymin,ymax)
     }
     case 'ZoomFit': {
       const ys=calculator.curves().flatMap(curve=>calculator.sample(curve).flatMap(point=>point ? [point.y] : []))

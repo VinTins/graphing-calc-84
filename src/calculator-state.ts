@@ -8,6 +8,7 @@ import { initialModes, modeRowCount, modeRows, type Modes } from './modes'
 import { isSavedNumber } from './numbers'
 import { probabilityFields, type ProbabilityWizard, type SampleFunction } from './probability-wizard'
 import { StateStore, type Slice } from './state-store'
+import { statsSlice } from './stats-state'
 import { validStructures } from './templates'
 import { isToken, isVariable } from './tokens'
 
@@ -42,8 +43,9 @@ export type Screen =
   | { kind: 'home' }
   | { kind: 'off' }
   | { kind: 'graph' }
+  | { kind: 'stats' }
   | { kind: 'mem' | 'reset'; selected: number }
-  | { kind: 'error'; code: ErrorName; at: number; selected: number; fromGraph?: boolean }
+  | { kind: 'error'; code: ErrorName; at: number; selected: number; fromGraph?: boolean; fromStats?: boolean }
   | { kind: 'menu'; group: MenuGroup; tab: number; selected: number; fromGraph?: boolean }
   | { kind: 'mode'; row: number; column: number }
   | ({ kind: 'clock' } & ClockDraft)
@@ -139,7 +141,7 @@ const screen: Slice<Screen> = {
   initial: () => ({ kind: 'home' }),
   read(value) {
     const data = record(value)
-    if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph') return { kind: data.kind }
+    if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph' || data.kind === 'stats') return { kind: data.kind }
     if (data.kind === 'mem' || data.kind === 'reset') {
       return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 2 : 1) }
     }
@@ -147,12 +149,13 @@ const screen: Slice<Screen> = {
       return {
         kind: 'error', code: data.code as ErrorName,
         at: index(data.at, Number.MAX_SAFE_INTEGER), selected: index(data.selected, 1),
+        ...(data.fromGraph === true ? {fromGraph:true} : {}), ...(data.fromStats === true ? {fromStats:true} : {}),
       }
     }
     if (data.kind === 'menu' && typeof data.group === 'string' && Object.hasOwn(menus, data.group)) {
       const group = data.group as MenuGroup
       const tab = index(data.tab, menus[group].length - 1)
-      return { kind: 'menu', group, tab, selected: index(data.selected, menus[group][tab].items.length - 1), ...(data.fromGraph === true ? { fromGraph: true } : {}) }
+      return { kind: 'menu', group, tab, selected: index(data.selected, group==='list'&&tab===0?998:menus[group][tab].items.length - 1), ...(data.fromGraph === true ? { fromGraph: true } : {}) }
     }
     if (data.kind === 'mode') {
       const row = index(data.row, modeRowCount - 1)
@@ -203,7 +206,7 @@ function index(value: unknown, maximum: number): number {
   return value
 }
 
-const slices = { home, memory, modes, screen, graph: graphSlice }
+const slices = { home, memory, modes, screen, graph: graphSlice, stats: statsSlice }
 
 export type CalculatorStore = StateStore<typeof slices>
 export const createCalculatorStore = (): CalculatorStore => new StateStore(slices)

@@ -1,7 +1,8 @@
 import type { CalculatorStore, Screen } from './calculator-state'
 import type { Modifier } from './calculator'
+import { fUpperQuantile, quantile, shadeWindow } from './distributions'
 import { CalcError } from './errors'
-import { centered, EquationError, GraphMath, plotHeight, plotWidth, windowBox, zoomPreset } from './graph-math'
+import { centered, EquationError, GraphMath, plotHeight, plotWidth, windowBox, zoomPreset, type Point } from './graph-math'
 import {
   activeWindow, calcForMode, curveForRow, formatFields, graphColors, graphStyles,
   graphView, memoryZoomItems, parameterName, tableFields, windowFields, zoomItems,
@@ -9,7 +10,10 @@ import {
 } from './graph-state'
 import { menuIndex } from './menus'
 import { D } from './numbers'
+import { buildStatPlot, plotIndices, zoomStatistics } from './stat-plots'
+import type { TestCurve } from './stat-tests'
 import { isStructure, newTemplate, templateSpan, verticalTemplateMove, type Template } from './templates'
+import type { StatsState } from './stats-state'
 
 type EditKey = { token?: string; template?: Template; prefix?: string[] }
 const charts: Readonly<Record<string,GraphPanel>> = { 'y-equations':'equations',window:'window',zoom:'zoom' }
@@ -44,7 +48,50 @@ export class GraphController {
   private get mode(): GraphMode { return this.store.state.modes.graph }
   private get window(): WindowValues { return activeWindow(this.state,this.store.state.modes) }
   private get view(): GraphView { return this.state.view }
-  private get engine(): GraphMath { return new GraphMath(this.state,this.store.state.modes,this.store.state.memory) }
+  private get engine(): GraphMath {
+    const {modes,memory,stats}=this.store.state
+    return new GraphMath(this.state,modes,memory,stats)
+  }
+
+  private traces(engine:GraphMath):number[] {
+    return [...plotIndices(this.store.state.stats).map(index=>index+10),...engine.curves()]
+  }
+
+  private statPoint(curve:number,parameter:InstanceType<typeof D>,window=this.window):Point|undefined {
+    const {points}=buildStatPlot(this.store.state.stats,curve-10,window)
+    const index=D.max(0,D.min(points.length-1,parameter.round())).toNumber()
+    return points[index]
+  }
+
+  drawDistribution(shade:NonNullable<StatsState['shade']>):void {
+    const window={...this.window,...shadeWindow(shade)}
+    const stats={...this.store.state.stats,shade}
+    const previous={...this.state.previous,[this.mode]:this.window}
+    const plot:PlotState={intent:'free',curve:0,parameter:'0',x:'0',y:'0',visible:false,bounds:[],curves:[]}
+    this.store.patch({stats,screen:{kind:'graph'},graph:{...this.state,plot,previous,
+      windows:{...this.state.windows,[this.mode]:window},view:graphView('plot')}})
+  }
+
+  drawTestCurve(curve:TestCurve):void {
+    const name=({normal:'ShadeNorm',t:'Shade_t',chi:'Shadeχ²',f:'ShadeF'} as const)[curve.kind]
+    const least=curve.kind==='chi'||curve.kind==='f'?'0':'-1e99', most='1e99'
+    let lower=curve.side===1?curve.stat.toString():least,upper=curve.side===-1?curve.stat.toString():most
+    let second:[string,string]|undefined
+    if(curve.side===0) {
+      if(curve.kind==='f') {
+        const tail=D.max('1e-90',D.min('.499999999999',curve.p.div(2)))
+        upper=quantile('f',tail,curve.parameter).toString()
+        try {second=[fUpperQuantile(tail,curve.parameter).toString(),most]}
+        catch(error) {if(!(error instanceof CalcError)||error.code!=='OVERFLOW')throw error}
+      } else {
+        const edge=curve.stat.abs()
+        upper=edge.neg().toString()
+        second=[edge.toString(),most]
+      }
+      lower=least
+    }
+    this.drawDistribution({function:name,arguments:[lower,upper,...curve.parameter.map(String)],second,area:curve.p.toString()})
+  }
 
   shortcut(id:string, modifier:Modifier, screen:Screen): boolean {
     try {
@@ -305,7 +352,8 @@ export class GraphController {
   private showPlot(intent:PlotState['intent'], window?:WindowValues): void {
     if (this.store.state.screen.kind==='graph' && this.isForm(this.view.panel)) this.commitForm()
     const graph=window ? {...this.state,windows:{...this.state.windows,[this.mode]:window}} : this.state
-    const engine=new GraphMath(graph,this.store.state.modes,this.store.state.memory)
+    const {modes,memory,stats}=this.store.state
+    const engine=new GraphMath(graph,modes,memory,stats)
     engine.validateWindow()
     const p=engine.initialParameter()
     const curves=engine.curves()
@@ -314,15 +362,17 @@ export class GraphController {
         if (!(error instanceof CalcError) || ['SYNTAX','ARGUMENT','MEMORY'].includes(error.code)) throw error
       }
     }
-    const curve=curves.includes(this.state.plot?.curve ?? -1)?this.state.plot!.curve : curves[0] ?? 0
+    for (const index of plotIndices(stats)) buildStatPlot(stats,index,engine.window)
+    const available=intent==='trace'?this.traces(engine):curves
+    const curve=available.includes(this.state.plot?.curve ?? -1)?this.state.plot!.curve : available[0] ?? 0
     const w=engine.window
     const displayPoint=intent==='trace' || intent==='calculate'
     const centering=intent==='in'||intent==='out'||intent==='integer'||intent==='box'
     const prior=this.state.plot
     const x=centering&&prior?.visible?new D(prior.x):new D(w.Xmin).plus(w.Xmax).div(2)
     const y=centering&&prior?.visible?new D(prior.y):new D(w.Ymin).plus(w.Ymax).div(2)
-    const traced=displayPoint?engine.safePoint(curve,p):undefined
-    const plot:PlotState={intent,curve,parameter:p.toString(),x:(traced?.x??x).toString(),y:(traced?.y??y).toString(),
+    const traced=displayPoint?(curve>=10?this.statPoint(curve,new D(0),w):engine.safePoint(curve,p)):undefined
+    const plot:PlotState={intent,curve,parameter:(traced?.p??p).toString(),x:(traced?.x??x).toString(),y:(traced?.y??y).toString(),
       visible:intent!=='free',bounds:[],curves:[]}
     this.save({windows:graph.windows,plot,view:graphView('plot')},{kind:'graph'})
   }
@@ -354,7 +404,8 @@ export class GraphController {
     } else if (item==='SetFactors') this.open('factors')
     else if (item==='ZBox'||item==='Zoom In'||item==='Zoom Out'||item==='ZInteger') {
       this.showPlot(item==='ZBox'?'box':item==='Zoom In'?'in':item==='Zoom Out'?'out':'integer')
-    } else this.applyZoom(zoomPreset(this.engine,item))
+    } else if (item==='ZoomStat') this.applyZoom(zoomStatistics(this.store.state.stats,this.window))
+    else this.applyZoom(zoomPreset(this.engine,item))
   }
 
   private tools(id:string): void {
@@ -389,18 +440,23 @@ export class GraphController {
   }
 
   private withParameter(plot:PlotState,p:InstanceType<typeof D>,engine=this.engine): PlotState {
-    const point=engine.safePoint(plot.curve,p)
-    return {...plot,parameter:p.toString(),x:(point?.x ?? (this.mode==='FUNC'||this.mode==='SEQ'?p:new D(plot.x))).toString(),
+    const point=plot.curve>=10?this.statPoint(plot.curve,p,engine.window):engine.safePoint(plot.curve,p)
+    return {...plot,parameter:(point?.p??p).toString(),x:(point?.x ?? (this.mode==='FUNC'||this.mode==='SEQ'?p:new D(plot.x))).toString(),
       y:point?.y.toString() ?? plot.y,visible:true}
   }
 
   private movePlot(plot:PlotState,id:string,modifier:Modifier): void {
     const engine=this.engine
     const direction=id==='left'||id==='down'?-1:1
-    const traced=['trace','calculate','result'].includes(plot.intent)&&engine.curves().length>0
+    const available=plot.intent==='trace'?this.traces(engine):engine.curves()
+    const traced=['trace','calculate','result'].includes(plot.intent)&&available.length>0
     const horizontal=id==='left'||id==='right'
     if (traced) {
       if (horizontal) {
+        if (plot.curve>=10) {
+          this.save({plot:this.withParameter(plot,new D(plot.parameter).plus(direction),engine)})
+          return
+        }
         const [min,max,step]=engine.domain()
         const next=new D(plot.parameter).plus(step.times(direction*(modifier==='alpha'?5:1)))
         const intent=plot.intent==='result'?'trace':plot.intent
@@ -413,10 +469,11 @@ export class GraphController {
         this.save({windows,plot:{...this.withParameter(plot,p,engine),result:undefined,intent},
           view:{...this.view,draft:null,cursor:0}})
       } else {
-        const curves=engine.curves().filter(item=>plot.operation!=='intersect'||plot.curves.length!==1||item!==plot.curves[0])
+        const curves=available.filter(item=>plot.operation!=='intersect'||plot.curves.length!==1||item!==plot.curves[0])
         const index=(curves.indexOf(plot.curve)+direction+curves.length)%curves.length
         const next={...plot,curve:curves[index] ?? plot.curve,result:undefined,intent:plot.intent==='result'?'trace' as const:plot.intent}
-        this.save({plot:this.withParameter(next,new D(plot.parameter),engine)})
+        const p=next.curve>=10?new D(0):plot.curve>=10?engine.initialParameter():new D(plot.parameter)
+        this.save({plot:this.withParameter(next,p,engine)})
       }
       return
     }
@@ -433,12 +490,16 @@ export class GraphController {
     if (!plot) {this.showPlot('free');return}
     if (id==='clear') {
       if (this.view.draft) this.editView({draft:null,cursor:0})
+      else if(this.store.state.stats.shade) {
+        const {shade:_drawn,...stats}=this.store.state.stats
+        this.store.patch({stats})
+      }
       else this.showPlot('free')
     } else if (['up','down','left','right'].includes(id)) {
       if (this.view.draft && (id==='left'||id==='right')) this.editNumeric(id,modifier)
       else this.movePlot(plot,id,modifier)
     } else if (id==='enter') this.takePlot(plot)
-    else if (['trace','calculate','result'].includes(plot.intent)) this.editNumeric(id,modifier)
+    else if (plot.curve<10&&['trace','calculate','result'].includes(plot.intent)) this.editNumeric(id,modifier)
   }
 
   private takePlot(plot:PlotState): void {
@@ -466,7 +527,7 @@ export class GraphController {
         const [min,max]=engine.domain()
         if (p.lt(min)||p.gt(max)) throw new CalcError('BOUND',0)
         this.save({plot:this.withParameter({...plot,intent:'trace',result:undefined},p,engine),view})
-      } else if (plot.intent==='trace'&&this.mode==='FUNC'&&engine.safePoint(plot.curve,p)) {
+      } else if (plot.intent==='trace'&&plot.curve<10&&this.mode==='FUNC'&&engine.safePoint(plot.curve,p)) {
         const {Xmin,Xmax,Ymin,Ymax}=this.window
         const window=centered(this.window,x,y,new D(Xmax).minus(Xmin).div(2),new D(Ymax).minus(Ymin).div(2))
         this.save({windows:{...this.state.windows,FUNC:window},previous:{...this.state.previous,FUNC:this.window}})

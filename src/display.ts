@@ -5,10 +5,12 @@ import { errorHelp } from './errors'
 import { formatAnswer } from './format'
 import { GraphDisplay, graphStatus, HORIZONTAL_HOME_TOP } from './graph-display'
 import { GraphMath } from './graph-math'
+import { activeWindow } from './graph-state'
 import { answerRows, expressionRows, type Box, type Caret } from './mathprint-layout'
-import { menuLabel, menus } from './menus'
+import { itemsForMenu, menuLabel, menus } from './menus'
 import { modeRows, selectedModeColumn, type Modes } from './modes'
 import { probabilityFields } from './probability-wizard'
+import { StatsDisplay, statsStatus } from './stats-display'
 import { inputText } from './tokens'
 
 const WIDTH = 320
@@ -31,6 +33,7 @@ type SystemScreen = Extract<Screen, { kind: 'mem' | 'reset' | 'error' }>
 export class Display {
   private readonly context: CanvasRenderingContext2D
   private readonly graphDisplay: GraphDisplay
+  private readonly statsDisplay: StatsDisplay
   private blink = true
   private widths = new Map<string, number>()
   private currentRows: { home: HomeState; entry: Modes['entry']; rows: Row[] } | undefined
@@ -45,6 +48,7 @@ export class Display {
     if (!context) throw new Error('A 2D canvas is required.')
     this.context = context
     this.graphDisplay = new GraphDisplay(context,this.measure)
+    this.statsDisplay = new StatsDisplay(context)
     window.addEventListener('resize', () => this.paint())
     window.setInterval(() => {
       this.blink = !this.blink
@@ -82,7 +86,7 @@ export class Display {
     }
     const ctx = this.context
     ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
-    const { home, screen, modes, graph, memory } = this.store.state
+    const { home, screen, modes, graph, memory, stats } = this.store.state
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     this.syncReadout(home, screen, modes)
@@ -91,11 +95,12 @@ export class Display {
     ctx.textAlign = 'left'
     const horizontal = modes.split === 'HORIZONTAL' && graph.view.panel === 'plot' && graph.plot
     if (horizontal && (screen.kind === 'home' || screen.kind === 'graph')) {
-      this.graphDisplay.paintHorizontalHome(graph, modes, memory, screen.kind === 'graph')
+      this.graphDisplay.paintHorizontalHome(graph, modes, memory, stats, screen.kind === 'graph')
       this.paintHome(home, modes, HORIZONTAL_HOME_TOP + 1, screen.kind === 'home')
       return
     }
-    if (screen.kind === 'graph') { this.graphDisplay.paint(graph,modes,memory); return }
+    if (screen.kind === 'graph') { this.graphDisplay.paint(graph,modes,memory,stats); return }
+    if (screen.kind === 'stats') { this.statsDisplay.paint(stats,modes,activeWindow(graph,modes)); return }
     if (screen.kind === 'menu') this.paintTabs(screen)
     else {
       ctx.font = 'bold 11px system-ui, sans-serif'
@@ -132,13 +137,14 @@ export class Display {
     else if (screen.kind === 'mem' || screen.kind === 'reset') status = menuItems[screen.kind][screen.selected]
     else if (screen.kind === 'menu') {
       const tab = menus[screen.group][screen.tab]
-      status = tab.title + ' ' + tab.items[screen.selected].label
+      status = tab.title + ' ' + (itemsForMenu(screen.group,screen.tab,this.store.state.stats.lists)[screen.selected]?.label??'')
     } else if (screen.kind === 'mode') {
       status = 'MODE ' + (modeRows[screen.row]?.choices[screen.column] ?? (screen.row === modeRows.length ? 'SET CLOCK' : 'LANGUAGE ENGLISH'))
     } else if (screen.kind === 'clock') {
       status = 'SET CLOCK ' + clockLabels[screen.selected]
     }
     if (screen.kind === 'graph') status = graphStatus(this.store.state.graph,modes)
+    if (screen.kind === 'stats') status = statsStatus(this.store.state.stats)
     if (screen.kind === 'pieces') status = 'PIECEWISE ' + screen.count + ' pieces'
     else if (screen.kind === 'wizard') status = screen.name + ' ' +
       (probabilityFields[screen.name][screen.selected] ?? 'Paste')
@@ -161,12 +167,14 @@ export class Display {
       graphY: screen.kind === 'graph' && this.store.state.graph.plot?.visible ? formatAnswer(this.store.state.graph.plot.y,modes) : '',
       graphResult: screen.kind === 'graph' && this.store.state.graph.plot?.result ? formatAnswer(this.store.state.graph.plot.result.amount,modes) : '',
       graphCell: screen.kind === 'graph' && this.store.state.graph.view.panel==='table' ? this.selectedGraphCell(modes) : '',
+      statPanel: screen.kind==='stats'?this.store.state.stats.view.panel:'',
+      statResult: this.store.state.stats.result?.values.map(([key,value])=>`${key}=${formatAnswer(value,modes)}`).join(' ')??'',
     })
   }
 
   private selectedGraphCell(modes: Modes): string {
-    const { graph,memory } = this.store.state
-    const engine = new GraphMath(graph,modes,memory)
+    const { graph,memory,stats } = this.store.state
+    const engine = new GraphMath(graph,modes,memory,stats)
     const { row,column } = graph.view
     const x = engine.tableInput(row)
     if (!x) return ''
@@ -275,7 +283,7 @@ export class Display {
   }
 
   private paintMathMenu(screen: Extract<Screen, { kind: 'menu' }>): void {
-    const items = menus[screen.group][screen.tab].items
+    const items = itemsForMenu(screen.group,screen.tab,this.store.state.stats.lists)
     const start = Math.max(0, screen.selected - 8)
     items.slice(start, start + 9).forEach((item, index) => {
       this.menuLine(index, menuLabel(index + start) + ':' + item.label, index + start === screen.selected)

@@ -1,15 +1,17 @@
 import { CalcError, errorNames } from './errors'
+import { evaluateDistribution, isDistribution, shadeKind } from './distributions'
 import { canShowFraction, type Presentation } from './format'
 import {
   argumentCount, callFunction, factorial, numericOperation, permutation, RandomState, realTemplate,
 } from './math-functions'
 import { initialModes, type Modes } from './modes'
+import { applyListFunction } from './list-math'
 import {
   add, angle, asReal, binary, checked, D, decode, div, e, encode, imaginaryUnit, mul, neg,
-  pi, pow, radians, real, root, scalar, sub, unary, zero, type Scalar, type Value,
+  pi, pow, radians, real, root, scalar, sub, unary, zero, magnitude, type Scalar, type Value,
 } from './numbers'
 import { END, FIELD, isTemplate, templates } from './templates'
-import { isDigit, isReference, isVariable } from './tokens'
+import { isDigit, isListName, isReference, isVariable } from './tokens'
 
 export { CalcError, errorNames }
 export type { ErrorName } from './errors'
@@ -19,6 +21,7 @@ export { isSavedNumber } from './numbers'
 export interface MathMemory {
   ans: string
   variables: Readonly<Record<string, string>>
+  lists?: Readonly<Record<string, readonly string[]>>
   seed?: string
   ansPresentation?: Presentation
 }
@@ -26,6 +29,10 @@ export interface MathMemory {
 export interface Evaluation {
   value: string
   target?: string
+  list?: {name:string; values:string[]}
+  lists?: Record<string,string[]>
+  shade?: {function:string;arguments:string[]}
+  selectionLists?: [string,string]
   presentation?: Presentation
   seed?: string
 }
@@ -33,7 +40,12 @@ export interface Evaluation {
 interface PositionedToken { token: string; position: number }
 interface Part { tokens: PositionedToken[]; end: number }
 export type GraphReference = (name: string, input: typeof zero) => Value | undefined
-interface Context { modes: Modes; random: RandomState; allowComplex: boolean; reference?: GraphReference }
+interface Context {
+  modes: Modes; random: RandomState; allowComplex: boolean; reference?: GraphReference
+  lists?: Record<string,string[]>
+  shade?: Evaluation['shade']
+  selectionLists?: Evaluation['selectionLists']
+}
 const comparators = new Set(['=', '≠', '>', '≥', '<', '≤'])
 const numericCalls = new Set(['fMin', 'fMax', 'nDeriv', 'fnInt', 'Σ', 'sum'])
 const productOps = new Set(['×', '÷', 'fractionBar', 'mixedBar'])
@@ -111,6 +123,26 @@ class Parser {
       const arrow = this.take()
       const target = this.take()
       if (target.token === 'rand') this.context.random.set(asReal(value, arrow.position), target.position)
+      else if (target.token==='dim(') {
+        const name=this.take()
+        if (!isListName(name.token)) throw new CalcError('VARIABLE',name.position)
+        if (this.at(')')) this.take()
+        const length=asReal(value,arrow.position)
+        if (!length.isInteger()||length.lt(0)||length.gt(999)) throw new CalcError('INVALID DIM',arrow.position)
+        const previous=this.memory.lists?.[name.token]??[]
+        evaluated.list={name:name.token,values:Array.from({length:length.toNumber()},(_,i)=>previous[i]??'0')}
+      } else if (isListName(target.token)) {
+        if (this.at('(')) {
+          const position=this.listIndex(target.position)
+          const values=[...(this.memory.lists?.[target.token]??[])]
+          if (position>values.length) throw new CalcError('INVALID DIM',target.position)
+          values[position]=encode(scalar(value,arrow.position))
+          evaluated.list={name:target.token,values}
+        } else {
+          if (!Array.isArray(value)) throw new CalcError('DATA TYPE',arrow.position)
+          evaluated.list={name:target.token,values:value.map(encode)}
+        }
+      }
       else {
         if (!isVariable(target.token)) throw new CalcError('SYNTAX', target.position)
         if (Array.isArray(value)) throw new CalcError('DATA TYPE', arrow.position)
@@ -119,6 +151,9 @@ class Parser {
     }
     this.expectEnd()
     if (this.context.random.changed) evaluated.seed = this.context.random.value
+    if (this.context.lists) evaluated.lists=this.context.lists
+    if (this.context.shade) evaluated.shade=this.context.shade
+    if (this.context.selectionLists) evaluated.selectionLists=this.context.selectionLists
     return evaluated
   }
 
@@ -316,6 +351,17 @@ class Parser {
     const { token, position } = this.take()
     if (isDigit(token) || token === '.') return this.number(token, position)
     if (token === 'Ans') return decode(this.memory.ans)
+    if (token==='LEFT'||token==='CENTER'||token==='RIGHT') return real(token==='LEFT'?-1:token==='RIGHT'?1:0)
+    if (isListName(token)) {
+      const list=this.memory.lists?.[token]
+      if (!list?.length) throw new CalcError(list?'INVALID DIM':'UNDEFINED',position)
+      if (this.at('(')) {
+        const index=this.listIndex(position)
+        if (index>=list.length) throw new CalcError('INVALID DIM',position)
+        return this.check(decode(list[index]),position)
+      }
+      return this.check(list.map(value=>scalar(decode(value),position)),position)
+    }
     if (isReference(token) || (token !== 'n' && sequenceVariables.has(token) && this.context.reference)) {
       return this.graphValue(token, position)
     }
@@ -357,6 +403,15 @@ class Parser {
     }
     if (token.endsWith('(')) return this.call(token.slice(0, -1), this.fields(')', ',', true), position)
     throw new CalcError('SYNTAX', position)
+  }
+
+  private listIndex(at:number):number {
+    this.take()
+    const args=this.fields(')',',',true)
+    argumentCount(args,at,1)
+    const value=asReal(this.readPart(args[0]),at)
+    if (!value.isInteger()||value.lt(1)||value.gt(999)) throw new CalcError('INVALID DIM',at)
+    return value.toNumber()-1
   }
 
   private graphValue(name: string, at: number): Value {
@@ -417,7 +472,17 @@ class Parser {
 
   private call(name: string, fields: Part[], at: number, interval = false): Value {
     const parts = fields.length === 1 && !fields[0].tokens.length ? [] : fields
-    if (numericCalls.has(name)) {
+    if (name==='seq') {
+      argumentCount(parts,at,4,5)
+      const variable=parts[1].tokens[0]?.token
+      if(parts[1].tokens.length!==1||(!isVariable(variable)&&variable!=='n'))throw new CalcError('VARIABLE',parts[1].end)
+      const [start,end,step=new D(1)]=parts.slice(2).map(part=>asReal(this.readPart(part),part.end))
+      if(step.isZero()||end.minus(start).div(step).lt(0))throw new CalcError('INCREMENT',at)
+      const count=end.minus(start).div(step).floor().plus(1)
+      if(count.gt(999))throw new CalcError('INVALID DIM',at)
+      return Array.from({length:count.toNumber()},(_,i)=>scalar(this.readPart(parts[0],{...this.locals,[variable]:real(start.plus(step.times(i)))}),at))
+    }
+    if (numericCalls.has(name)&&(name!=='sum'||parts.length===4)) {
       const base = name === 'nDeriv' ? 3 : 4
       argumentCount(parts, at, base, name === 'Σ' || name === 'sum' ? base : base + 1)
       const variable = parts[1].tokens[0]?.token
@@ -435,8 +500,55 @@ class Parser {
       }
       throw new CalcError('UNDEFINED', at)
     }
+    if (['SortA','SortD','Fill','ClrList','Select'].includes(name)) return this.listCommand(name,parts,at)
+    if(name==='dim'&&parts.length===1&&parts[0].tokens.length===1&&isListName(parts[0].tokens[0].token)) {
+      const stored=this.memory.lists?.[parts[0].tokens[0].token]
+      if(!stored)throw new CalcError('UNDEFINED',at)
+      return real(stored.length)
+    }
     const values = parts.map(field => this.readPart(field))
+    if(isDistribution(name)) {
+      const result=evaluateDistribution(name,values,at)
+      if(shadeKind(name)) this.context.shade={function:name,arguments:values.map(value=>asReal(value,at).toString())}
+      return this.check(result,at)
+    }
+    const list=applyListFunction(name,values,at)
+    if(list!==undefined)return this.check(list,at)
     return this.check(callFunction(name, values, this.modes, this.context.random, at), at)
+  }
+
+  private listCommand(name:string,parts:Part[],at:number):Value {
+    argumentCount(parts,at,name==='Fill'||name==='Select'?2:1,name==='Fill'||name==='Select'?2:999)
+    const labels=parts.slice(name==='Fill'?1:0).map(part=>{
+      const token=part.tokens[0]?.token
+      if(part.tokens.length!==1||!isListName(token))throw new CalcError('VARIABLE',part.end)
+      return token!
+    })
+    const updates={...this.context.lists}
+    const values=labels.map(label=>updates[label]??this.memory.lists?.[label])
+    if(name==='Select') {
+      if(labels[0]===labels[1])throw new CalcError('DUPLICATE',at)
+      this.context.selectionLists=[labels[0],labels[1]]
+    } else {
+      if(values.some(value=>!value))throw new CalcError('UNDEFINED',at)
+      if(name==='ClrList') labels.forEach(label=>updates[label]=[])
+      else if(name==='Fill') {
+        const value=encode(scalar(this.readPart(parts[0]),at))
+        updates[labels[0]]=values[0]!.map(()=>value)
+      } else {
+        const key=values[0]!
+        if(values.some(list=>list!.length!==key.length))throw new CalcError('DIM MISMATCH',at)
+        const numbers=key.map(value=>scalar(decode(value),at))
+        const complex=numbers.some(value=>!value.im.isZero())
+        const order=key.map((_,i)=>i).sort((a,b)=>{
+          const comparison=complex?magnitude(numbers[a]).cmp(magnitude(numbers[b])):numbers[a].re.cmp(numbers[b].re)
+          return comparison*(name==='SortA'?1:-1)
+        })
+        labels.forEach((label,i)=>updates[label]=order.map(index=>values[i]![index]))
+      }
+      this.context.lists=updates
+    }
+    return real(0)
   }
 
   private number(first: string, position: number): Value {
@@ -474,9 +586,20 @@ export function evaluate(
   modes = initialModes('CLASSIC'),
   reference?: GraphReference,
 ): Evaluation {
-  const positioned = tokens.flatMap((token, position) => token === ' ' ? [] : [{ token, position }])
-  const explicitComplex = tokens.some(token =>
-    token === 'i' || (token === 'Ans' ? memory.ans : memory.variables[token])?.includes(';'))
+  const positioned:PositionedToken[]=[]
+  for(let i=0;i<tokens.length;i++) {
+    const token=tokens[i]
+    if(token===' ')continue
+    if(token==='∟') {
+      const start=i
+      let name='∟'
+      while(isVariable(tokens[i+1])||isDigit(tokens[i+1])) name+=tokens[++i]
+      if(!isListName(name))throw new CalcError('VARIABLE',start)
+      positioned.push({token:name,position:start})
+    } else positioned.push({token,position:i})
+  }
+  const explicitComplex = positioned.some(({token}) =>
+    token === 'i' || (token === 'Ans' ? memory.ans : memory.variables[token])?.includes(';')||memory.lists?.[token]?.some(value=>value.includes(';')))
   const random = new RandomState(memory.seed)
   const context = { modes, random, reference, allowComplex: modes.complex !== 'REAL' || explicitComplex }
   return new Parser({ tokens: positioned, end: tokens.length }, memory, context).evaluate()

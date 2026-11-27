@@ -1,33 +1,39 @@
 import { END, FIELD, isTemplate, templates } from './templates'
+import { distributionCommands } from './distributions'
+import { statLabels } from './stat-catalog'
 
 type Variable = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z' | 'θ'
 type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
 
 const variable = /^[A-Zθ]$/u
 const digit = /^[0-9]$/u
-const reference = /^(?:[XY][1-6]T|Y[0-9]|r[1-6]|L[1-6]|\[[A-J]\])$/u
+const listName = /^(?:L[1-6]|∟[A-Z][A-Z0-9]{0,4})$/u
+const reference = /^(?:[XY][1-6]T|Y[0-9]|r[1-6]|\[[A-J]\])$/u
+export const isListName = (token:string|undefined): boolean => token!==undefined&&listName.test(token)
 
 export const isVariable = (token: string | undefined): token is Variable =>
   token !== undefined && variable.test(token)
 export const isDigit = (token: string | undefined): token is Digit =>
   token !== undefined && digit.test(token)
 export const isReference = (token: string | undefined): boolean =>
-  token !== undefined && reference.test(token)
+  token !== undefined && (reference.test(token)||isListName(token))
 
 export const functionNames = [
   '√', '∛', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'log', 'ln', 'exp', '10^',
   'abs', 'round', 'iPart', 'fPart', 'int', 'min', 'max', 'lcm', 'gcd', 'remainder',
   'conj', 'real', 'imag', 'angle', 'logBASE', 'randInt', 'randNorm', 'randBin', 'randIntNoRep',
   'R►Pr', 'R►Pθ', 'P►Rx', 'P►Ry', 'fMin', 'fMax', 'nDeriv', 'fnInt', 'sum', 'Σ', 'piecewise',
+  'dim','cumSum','ΔList','augment','seq','SortA','SortD','Fill','Select','ClrList',
+  'mean','median','prod','stdDev','variance','stDev',...distributionCommands,
 ] as const
 
 const symbols = new Set([
   '.', '+', '-', 'neg', '×', '÷', '^', '²', '³', '⁻¹', '(', ')',
   'EE', 'π', 'e', 'i', 'Ans', '→', ',', '{', '}', '[', ']', '"', ' ', ':', '?',
-  'n', 'u', 'v', 'w', 'rand', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar',
+  'n', 'u', 'v', 'w', 'rand', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar','∟','LEFT','CENTER','RIGHT',
   '=', '≠', '>', '≥', '<', '≤', 'and', 'or', 'xor', 'not(',
   '°', '′', 'rad', '►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS',
-  END, FIELD, ...functionNames.map(name => name + '('),
+  END, FIELD, ...statLabels, ...functionNames.map(name => name + '('),
 ])
 
 export function isToken(token: unknown): token is string {

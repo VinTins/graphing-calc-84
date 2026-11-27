@@ -1,5 +1,7 @@
 import type { DeferredMilestone } from './availability'
 import type { Template } from './templates'
+import { distributionCommands, shadeKind } from './distributions'
+import { baseLists } from './stats-state'
 
 export interface MenuItem {
   label: string
@@ -65,9 +67,22 @@ export const menus = {
   ypar: [{ title:'YVAR', items:names(...Array.from('123456', i=>['X'+i+'T','Y'+i+'T']).flat()) }],
   ypolar: [{ title:'YVAR', items:names(...Array.from('123456',i=>'r'+i)) }],
   ysequence: [{ title:'YVAR', items:names('u','v','w') }],
+  list:[
+    {title:'NAMES',items:names(...baseLists)},
+    {title:'OPS',items:[...names('SortA(','SortD(','dim(','Fill(','seq(','cumSum(','ΔList(','Select(','augment('),
+      ...references(5,['List►Matr(','Matr►List(']),token('∟')]},
+    {title:'MATH',items:names('min(','max(','mean(','median(','sum(','prod(','stdDev(','variance(')},
+  ],
+  distr:[
+    {title:'DISTR',items:names(...distributionCommands.filter(name=>!shadeKind(name)).map(name=>name+'('))},
+    {title:'DRAW',items:names(...distributionCommands.filter(shadeKind).map(name=>name+'('))},
+  ],
 } satisfies Record<string, readonly Tab[]>
 
 export type MenuGroup = keyof typeof menus
+export function itemsForMenu(group:MenuGroup,tab:number,lists:Readonly<Record<string,readonly string[]>>):readonly MenuItem[] {
+  return group==='list'&&tab===0?names(...Object.keys(lists)):menus[group][tab].items
+}
 
 export const menuIndex = (key: string): number => {
   if (/^[1-9]$/u.test(key)) return Number(key) - 1

@@ -11,12 +11,9 @@ function setup() {
 
 describe('deferred keys and menus', () => {
   it.each([
-    [['stat'], 4],
     [['second', 'inverse'], 5],
     [['program'], 6],
     [['vars'], 7],
-    [['second', 'y-equations'], 4],
-    [['second', '1'], 4],
     [['second', 'multiply'], 5],
     [['second', '0'], 6],
     [['second', 'program'], 7],

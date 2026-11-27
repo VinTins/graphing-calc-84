@@ -75,7 +75,7 @@ test('MEM downloads and restores JSON and requires confirmation before a RAM res
   expect(file.suggestedFilename()).toBe('graphing-calc-84-backup.json')
   const backup = await readFile(await file.path())
   expect(JSON.parse(backup.toString())).toMatchObject({
-    schemaVersion: 5,
+    schemaVersion: 6,
     slices: { memory: { ans: '5', variables: { A: '5' } }, home: { input: ['1', '+'], cursor: 1 } },
   })
 

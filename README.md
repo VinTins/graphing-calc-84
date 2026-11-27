@@ -1,6 +1,6 @@
 # Graphing Calc 84
 
-Graphing Calc 84 is an offline calculator PWA for phones. M3 adds function, parametric, polar, and sequence graphing to the Classic and MathPrint calculator, MODE settings, and MEM backup and restore.
+Graphing Calc 84 is an offline calculator PWA for phones. It supports Classic and MathPrint, four graphing modes, lists and statistics, and MEM backup and restore.
 
 ## Run locally
 
@@ -56,4 +56,14 @@ Keep history after CLEAR is ON by default in MODE. Press CLEAR on a blank line t
 - **2nd → WINDOW** opens TBLSET. Choose automatic values or Ask, then press **ENTER** to apply each choice. **2nd → GRAPH** opens the table.
 - **MODE → Graph** switches to **FUNC**, **PAR**, **POL**, or **SEQ**. Each mode saves its own equations and window. Press **X,T,θ,n** for that mode's input variable.
 
-The ZoomStat menu reports `ERR:INVALID DIM` until M4 supplies STAT PLOT data. Graph and table state are included when you export a backup.
+Graph and table state are included when you export a backup.
+
+## M4 statistics shortcuts
+
+- **STAT → 1** edits lists. Type values and press **ENTER** after each one. Move right to the next list. To create a named list, move to the empty column at the right and type its name.
+- **2nd → Y= → 1** opens Plot1. Press **ENTER** on the On/Off row to turn it on. Choose the plot type and lists, then press **ZOOM → 9 (ZoomStat)** to fit the data. Press **TRACE** and use the arrows to inspect points or bins.
+- **STAT → →** opens CALC for summaries and regressions. For a linear regression, choose **4:LinReg(ax+b)**, verify the lists, and select **Calculate**. Choose a Y variable in **Store RegEQ** to graph the line. Residuals appear in **2nd → STAT → NAMES** as `∟RESID`.
+- Press **STAT** and move right twice for **TESTS**. Use **Data** for stored lists or **Stats** for sample summaries where offered. For the χ² test of independence, enter the observed counts row by row into a list, then supply the number of rows and columns. Expected counts can be saved to another list.
+- **2nd → STAT** opens LIST NAMES, OPS, and MATH. **2nd → VARS** opens distribution commands and the DRAW tab for shaded probabilities.
+
+Backups and RAM reset cover lists, STAT PLOT settings, and saved statistics screens. Matrix-based list conversions and the matrix input for the χ² test follow in M5.

@@ -1,5 +1,6 @@
 import type Decimal from 'decimal.js'
 import type { MemoryState } from './calculator-state'
+import { distributionDensity, evaluateDistribution, isDistribution, shadeSpec } from './distributions'
 import { formatAnswer } from './format'
 import { CalcError } from './errors'
 import { graphPrompt, plotTools } from './graph-controller'
@@ -11,7 +12,9 @@ import {
 import { expressionRows } from './mathprint-layout'
 import { menuLabel } from './menus'
 import type { Modes } from './modes'
-import { angle, D } from './numbers'
+import { angle, D, asReal, real } from './numbers'
+import { buildStatPlot, plotIndices, type PlotSeries } from './stat-plots'
+import type { StatsState } from './stats-state'
 import { inputText } from './tokens'
 
 const background='#102729'
@@ -29,8 +32,11 @@ interface PlotCache {
   format: GraphState['format']
   modes: Modes
   memory: MemoryState
+  stats: StatsState
   width: number
   points: Map<number,(Point|undefined)[]>
+  statPlots: PlotSeries[]
+  density?: {points:Point[];area:string}
   started: number
 }
 
@@ -58,10 +64,10 @@ export class GraphDisplay {
 
   constructor(private readonly ctx:CanvasRenderingContext2D, private readonly measure:(text:string,size:number)=>number) {}
 
-  paint(graph:GraphState,modes:Modes,memory:MemoryState): void {
+  paint(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState): void {
     const panel=graph.view.panel
-    if (panel==='plot') this.plot(graph,modes,memory)
-    else if (panel==='table'&&modes.split==='GRAPH-TABLE') this.plot(graph,modes,memory,'table')
+    if (panel==='plot') this.plot(graph,modes,memory,stats)
+    else if (panel==='table'&&modes.split==='GRAPH-TABLE') this.plot(graph,modes,memory,stats,'table')
     else {
       const titles={equations:'Y=   '+modes.graph,window:'WINDOW',zoom:'ZOOM   MEMORY',
         format:'FORMAT',tableSetup:'TBLSET',table:'TABLE',calc:'CALCULATE',factors:'ZOOM FACTORS',styles:'GRAPH STYLE',tools:'GRAPH TOOLS'}
@@ -71,13 +77,13 @@ export class GraphDisplay {
       else if (panel==='calc') this.menu(graph.view.row,calcForMode[modes.graph])
       else if (panel==='tools') this.menu(graph.view.row,plotTools)
       else if (panel==='format') this.format(graph,modes)
-      else if (panel==='table') this.table(graph,modes,memory,{left:12,top:43,width:296,height:188})
+      else if (panel==='table') this.table(graph,modes,memory,stats,{left:12,top:43,width:296,height:188})
       else this.form(graph,modes,panel)
     }
   }
 
-  paintHorizontalHome(graph:GraphState,modes:Modes,memory:MemoryState,topActive:boolean): void {
-    this.plot(graph,modes,memory,topActive?'graph':'home')
+  paintHorizontalHome(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,topActive:boolean): void {
+    this.plot(graph,modes,memory,stats,topActive?'graph':'home')
     this.label('HOME',15,HORIZONTAL_HOME_TOP-3,{size:10,color:topActive?muted:accent,bold:true})
     this.ctx.fillStyle='#305052'
     this.ctx.fillRect(15,HORIZONTAL_HOME_TOP,290,1)
@@ -205,18 +211,41 @@ export class GraphDisplay {
     })
   }
 
-  private sample(graph:GraphState,modes:Modes,memory:MemoryState,width:number): {points:Map<number,(Point|undefined)[]>;started:number} {
+  private sample(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,width:number): PlotCache {
     const cached=this.cache
     if (cached?.equations===graph.equations&&cached.windows===graph.windows&&cached.format===graph.format&&
-        cached.modes===modes&&cached.memory===memory&&cached.width===width) return cached
-    const engine=new GraphMath(graph,modes,memory)
+        cached.modes===modes&&cached.memory===memory&&cached.stats===stats&&cached.width===width) return cached
+    const engine=new GraphMath(graph,modes,memory,stats)
     const points=new Map(engine.curves().map(curve=>[curve,engine.sample(curve,width)]))
-    this.cache={equations:graph.equations,windows:graph.windows,format:graph.format,modes,memory,width,points,started:Date.now()}
+    const statPlots=plotIndices(stats).flatMap(index=>{
+      try {return [buildStatPlot(stats,index,engine.window)]}
+      catch(error) {if(error instanceof CalcError)return [];throw error}
+    })
+    const density=this.sampleDensity(stats,engine,width)
+    this.cache={equations:graph.equations,windows:graph.windows,format:graph.format,modes,memory,stats,width,points,statPlots,density,started:Date.now()}
     return this.cache
   }
 
-  private table(graph:GraphState,modes:Modes,memory:MemoryState,area:Frame,layout:'full'|'focused'|'follows'='full'): void {
-    const engine=new GraphMath(graph,modes,memory)
+  private sampleDensity(stats:StatsState,engine:GraphMath,width:number): PlotCache['density'] {
+    const shade=stats.shade
+    if(!shade||!isDistribution(shade.function))return undefined
+    const spec=shadeSpec(shade)
+    if(!spec)return undefined
+    const {kind,parameters}=spec
+    const min=new D(engine.window.Xmin), max=new D(engine.window.Xmax)
+    const size=Math.ceil(width/2)
+    const points=Array.from({length:size+1},(_,i)=>{
+      const x=min.plus(max.minus(min).times(i).div(size))
+      let y=new D(0)
+      try {y=distributionDensity(kind,x,parameters)} catch(error) {if(!(error instanceof CalcError))throw error}
+      return {x,y,p:x}
+    })
+    try {return {points,area:shade.area??asReal(evaluateDistribution(shade.function,shade.arguments.map(real),0),0).toString()}}
+    catch {return undefined}
+  }
+
+  private table(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,area:Frame,layout:'full'|'focused'|'follows'='full'): void {
+    const engine=new GraphMath(graph,modes,memory,stats)
     const all=engine.columns()
     const {view,table}=graph
     const column=Math.min(view.column,all.length)
@@ -260,7 +289,7 @@ export class GraphDisplay {
     }
   }
 
-  private plot(graph:GraphState,modes:Modes,memory:MemoryState,focus:'graph'|'table'|'home'='graph'): void {
+  private plot(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,focus:'graph'|'table'|'home'='graph'): void {
     const {format}=graph
     const plot=focus==='table'?null:graph.plot
     const title=focus==='table'?'TABLE':plot?.intent==='trace'?'TRACE':plot?.operation?'CALC':'GRAPH'
@@ -309,7 +338,7 @@ export class GraphDisplay {
       this.line(px(low),py(low),px(high),py(high))
     }
 
-    const {points, started}=this.sample(graph,modes,memory,frame.width)
+    const {points,statPlots,density,started}=this.sample(graph,modes,memory,stats,frame.width)
     let animated=0
     for (const [curve,series] of points) {
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,curve)]
@@ -359,6 +388,8 @@ export class GraphDisplay {
       ctx.stroke()
       if (style==='path'&&prior) ctx.fillRect(px(prior.x)-2,py(prior.y)-2,4,4)
     }
+    for (const series of statPlots) this.drawStatPlot(series,px,py)
+    if(density&&stats.shade) this.drawDensity(density.points,stats.shade,px,py)
     if (plot?.visible) {
       const x=px(new D(plot.x)),y=py(new D(plot.y))
       ctx.strokeStyle='#efad61'
@@ -380,20 +411,89 @@ export class GraphDisplay {
     ctx.lineWidth=1
     ctx.strokeRect(frame.left,frame.top,frame.width,frame.height)
 
-    if (split) this.table(graph,modes,memory,{left:167,top:43,width:138,height:177},focus==='table'?'focused':'follows')
+    if (split) this.table(graph,modes,memory,stats,{left:167,top:43,width:138,height:177},focus==='table'?'focused':'follows')
 
     if (!plot) return
     const prompt=graphPrompt(plot,modes.graph)
-    if (format.expressions==='ExprOn'&&plot.visible&&points.size) {
-      const name=new GraphMath(graph,modes,memory).label(plot.curve)
+    if (plot.visible&&plot.curve>=10) {
+      const series=statPlots.find(item=>item.index===plot.curve-10)
+      if(series) this.label('Plot'+(series.index+1)+' '+series.plot.type,18,42,{size:10,color:accent,max:split?142:290})
+    } else if (format.expressions==='ExprOn'&&plot.visible&&points.size) {
+      const name=new GraphMath(graph,modes,memory,stats).label(plot.curve)
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,plot.curve)]
       this.label(name+'='+inputText(equation?.tokens??[]),18,42,{size:10,color:accent,max:split?142:290})
     }
     const footer=plot.result?plot.result.label+'='+formatAnswer(plot.result.amount,modes):
-      prompt+(graph.view.draft?' '+inputText(graph.view.draft):'')
+      prompt+(graph.view.draft?' '+inputText(graph.view.draft):'') || (density?'area='+formatAnswer(density.area,modes):'')
     const coords=plot.visible&&format.coordVisible==='CoordOn'?this.coordinates(plot.x,plot.y,plot.parameter,graph,modes):''
     this.label(footer||coords,15,horizontal?137:225,{size:11,color:accent,max:290})
     if (footer&&coords) this.label(coords,15,horizontal?148:237,{size:10,color:muted,max:290})
+  }
+
+  private drawDensity(points:Point[],shade:NonNullable<StatsState['shade']>,px:(x:Decimal)=>number,py:(y:Decimal)=>number):void {
+    const spec=shadeSpec(shade)
+    if(!spec||!points.length)return
+    const ctx=this.ctx
+    ctx.strokeStyle=graphColors[Math.max(0,(spec.color??10)-10)%graphColors.length]
+    ctx.fillStyle=ctx.strokeStyle
+    ctx.lineWidth=1.4
+    const ranges:[[Decimal,Decimal],...[Decimal,Decimal][]]=[[spec.lower,spec.upper]]
+    if(shade.second)ranges.push([new D(shade.second[0]),new D(shade.second[1])])
+    for(const [lower,upper] of ranges) {
+      const selected=points.filter(point=>point.x.gte(lower)&&point.x.lte(upper))
+      if(selected.length<2)continue
+      const bottom=py(new D(0))
+      ctx.beginPath()
+      ctx.moveTo(px(selected[0].x),bottom)
+      selected.forEach(point=>ctx.lineTo(px(point.x),py(point.y)))
+      ctx.lineTo(px(selected.at(-1)!.x),bottom)
+      ctx.closePath()
+      ctx.globalAlpha=.35
+      ctx.fill()
+      ctx.globalAlpha=1
+    }
+    ctx.beginPath()
+    points.forEach((point,index)=>index===0?ctx.moveTo(px(point.x),py(point.y)):ctx.lineTo(px(point.x),py(point.y)))
+    ctx.stroke()
+  }
+
+  private drawStatPlot(series:PlotSeries,px:(x:Decimal)=>number,py:(y:Decimal)=>number):void {
+    const ctx=this.ctx
+    ctx.strokeStyle=graphColors[series.plot.color]
+    ctx.fillStyle=ctx.strokeStyle
+    ctx.lineWidth=1
+    if(series.bars) {
+      const base=py(new D(0))
+      for(const bar of series.bars) {
+        if(bar.count.isZero())continue
+        const left=px(bar.min), y=py(bar.count), width=px(bar.max)-left
+        ctx.globalAlpha=.3
+        ctx.fillRect(left,y,width,base-y)
+        ctx.globalAlpha=1
+        ctx.strokeRect(left,y,width,base-y)
+      }
+    } else if(series.box) {
+      const {minimum,q1,median,q3,maximum,outliers}=series.box
+      const y=py(series.points[0].y), height=10
+      ctx.strokeRect(px(q1),y-height/2,px(q3)-px(q1),height)
+      this.line(px(median),y-height/2,px(median),y+height/2)
+      this.line(px(minimum),y,px(q1),y)
+      this.line(px(q3),y,px(maximum),y)
+      for(const x of [minimum,maximum]) this.line(px(x),y-height/3,px(x),y+height/3)
+      for(const x of outliers) ctx.strokeRect(px(x)-2,y-2,4,4)
+    } else {
+      if(series.plot.type==='xyLine') {
+        ctx.beginPath()
+        series.points.forEach((point,i)=>i===0?ctx.moveTo(px(point.x),py(point.y)):ctx.lineTo(px(point.x),py(point.y)))
+        ctx.stroke()
+      }
+      for(const point of series.points) {
+        const x=px(point.x),y=py(point.y)
+        if(series.plot.mark==='Square') ctx.strokeRect(x-2,y-2,4,4)
+        else if(series.plot.mark==='Cross') {this.line(x-3,y,x+3,y);this.line(x,y-3,x,y+3)}
+        else ctx.fillRect(x-1,y-1,3,3)
+      }
+    }
   }
 
   private line(x1:number,y1:number,x2:number,y2:number): void {

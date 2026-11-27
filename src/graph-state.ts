@@ -208,7 +208,7 @@ function readPlot(value: unknown): PlotState | null {
   const data = record(value)
   if (typeof data.visible !== 'boolean') throw new Error('Invalid saved cursor.')
   const saved: PlotState = {
-    intent: choice(data.intent, plotIntent), curve:savedIndex(data.curve,0,9),
+    intent: choice(data.intent, plotIntent), curve:savedIndex(data.curve,0,12),
     parameter:savedReal(data.parameter), x:savedReal(data.x), y:savedReal(data.y), visible:data.visible,
     bounds:savedArray(data.bounds).map(savedReal), curves:savedArray(data.curves).map(i => savedIndex(i,0,9)),
   }

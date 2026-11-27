@@ -3,9 +3,10 @@ import { record, type RecordValue } from './state-values'
 export { record } from './state-values'
 
 import { initialModes } from './modes'
+import { initialStats } from './stats-state'
 import { isTemplate } from './templates'
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 export interface SavedState {
   schemaVersion: number
@@ -44,6 +45,9 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
   },
   4(previous) {
     return { schemaVersion: 5, slices: { ...record(previous.slices), graph: initialGraph() } }
+  },
+  5(previous) {
+    return {schemaVersion:6,slices:{...record(previous.slices),stats:initialStats()}}
   },
 }
 
