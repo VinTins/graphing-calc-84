@@ -1,3 +1,4 @@
+import { deferredKeys, unavailableMessage } from './availability'
 import { type CalculatorStore, type HomeState, type Screen, HISTORY_LIMIT } from './calculator-state'
 import { changeClock, clockDraft, clockLabels, storeClock } from './clock'
 import { CalcError } from './errors'
@@ -32,9 +33,8 @@ const mainTokens: Readonly<Record<string, string>> = {
 }
 const secondTokens: Readonly<Record<string, string>> = {
   square: '√(', power: 'π', comma: 'EE', open: '{', close: '}', divide: 'e',
-  multiply: '[', subtract: ']', negate: 'Ans', decimal: 'i', sin: 'asin(', cos: 'acos(', tan: 'atan(',
-  log: '10^(', ln: 'exp(', '1': 'L1', '2': 'L2', '3': 'L3', '4': 'L4', '5': 'L5', '6': 'L6',
-  '7': 'u', '8': 'v', '9': 'w',
+  negate: 'Ans', decimal: 'i', sin: 'asin(', cos: 'acos(', tan: 'atan(',
+  log: '10^(', ln: 'exp(',
 }
 const joinsAns = new Set([
   '+', '-', '×', '÷', '^', '²', '³', '⁻¹', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar',
@@ -53,6 +53,7 @@ export class Calculator {
     readonly store: CalculatorStore,
     private readonly memoryActions: MemoryActions,
     private readonly redraw: () => void,
+    private readonly notice: (message: string) => void = () => undefined,
   ) {}
 
   clearModifier(): void {
@@ -74,7 +75,9 @@ export class Calculator {
     } else {
       const modifier = this.modifier
       if (modifier !== 'lock') this.modifier = 'normal'
-      if (modifier === 'second' && id === 'on') this.store.patch({ screen: { kind: 'off' } })
+      const milestone = deferredKeys[modifier === 'lock' ? 'alpha' : modifier][id]
+      if (milestone) this.notice(unavailableMessage(milestone))
+      else if (modifier === 'second' && id === 'on') this.store.patch({ screen: { kind: 'off' } })
       else if (modifier === 'second' && id === 'mode') this.quit(screen)
       else if (modifier === 'normal' && id === 'mode') this.openMode(1)
       else if (screen.kind === 'home') this.pressHome(id, modifier)
@@ -109,6 +112,7 @@ export class Calculator {
       const shortcut = shortcutKeys[id]
       if (shortcut) {
         if (shortcut !== 'mtrx' || this.mathPrint) this.openMenu(shortcut)
+        else this.notice('MTRX shortcut requires MathPrint.')
         return
       }
       const label = keys.get(id)?.alpha
@@ -253,6 +257,10 @@ export class Calculator {
     } else {
       const numeric = modifier === 'alpha' || modifier === 'lock' ? keys.get(id)?.alpha ?? '' : id
       const item = items[id === 'enter' ? screen.selected : menuIndex(numeric)]
+      if (item?.milestone) {
+        this.notice(unavailableMessage(item.milestone))
+        return
+      }
       if (!item?.token) return
       const sample = sampler(item.token)
       if (sample && this.store.state.modes.wizards === 'ON') {
@@ -335,8 +343,10 @@ export class Calculator {
       const next = (screen.column + (id === 'left' ? -1 : 1) + row.choices.length) % row.choices.length
       this.store.patch({ screen: { ...screen, column: next } })
     } else if (id === 'enter') {
-      if (row) this.store.patch({ modes: { ...modes, [row.key]: row.choices[screen.column] } })
-      else if (screen.row === modeRows.length) this.store.patch({ screen: { kind: 'clock', ...clockDraft(modes.clock) } })
+      if (row) {
+        const entryExplicit = modes.entryExplicit || row.key === 'entry'
+        this.store.patch({ modes: { ...modes, [row.key]: row.choices[screen.column], entryExplicit } })
+      } else if (screen.row === modeRows.length) this.store.patch({ screen: { kind: 'clock', ...clockDraft(modes.clock) } })
     }
   }
 

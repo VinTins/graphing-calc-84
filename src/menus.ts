@@ -1,9 +1,11 @@
+import type { DeferredMilestone } from './availability'
 import type { Template } from './templates'
 
 export interface MenuItem {
   label: string
   token?: string
   template?: Template
+  milestone?: DeferredMilestone
 }
 interface Tab { title: string; items: readonly MenuItem[] }
 
@@ -24,8 +26,8 @@ const sum = template('Σ(', 'mp:sum', 'Σ(')
 const log = template('logBASE(', 'mp:log', 'logBASE(')
 
 const fracTab = { title: 'FRAC', items: [fraction, mixed, toggle, mixedToggle] }
-const references = (prefix: string, indexes: (number | string)[], end = '') =>
-  indexes.map(index => token(prefix + index + end))
+const references = (milestone: DeferredMilestone, labels: string[]): MenuItem[] =>
+  labels.map(label => ({ label, milestone }))
 
 export const menus = {
   math: [
@@ -33,7 +35,7 @@ export const menus = {
       title: 'MATH',
       items: [
         ...names('►Frac', '►Dec', '³', '∛('), nth, ...names('fMin(', 'fMax('),
-        derive, integrate, sum, log, token('piecewise('), { label: 'Numeric Solver…' },
+        derive, integrate, sum, log, token('piecewise('), { label: 'Numeric Solver…', milestone: 5 },
       ],
     },
     {
@@ -58,8 +60,8 @@ export const menus = {
   func: [{ title: 'FUNC', items: [
     abs, derive, integrate, sum, template('√(', 'mp:sqrt', '√('), nth, log, ...names('nPr', 'nCr', '!'),
   ] }],
-  mtrx: [{ title: 'MTRX', items: references('[', 'ABCDEFGHIJ'.split(''), ']') }],
-  yvar: [{ title: 'YVAR', items: references('Y', [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]) }],
+  mtrx: [{ title: 'MTRX', items: references(5, Array.from('ABCDEFGHIJ', name => '[' + name + ']')) }],
+  yvar: [{ title: 'YVAR', items: references(3, Array.from('1234567890', number => 'Y' + number)) }],
 } satisfies Record<string, readonly Tab[]>
 
 export type MenuGroup = keyof typeof menus

@@ -75,7 +75,7 @@ test('MEM downloads and restores JSON and requires confirmation before a RAM res
   expect(file.suggestedFilename()).toBe('graphing-calc-84-backup.json')
   const backup = await readFile(await file.path())
   expect(JSON.parse(backup.toString())).toMatchObject({
-    schemaVersion: 2,
+    schemaVersion: 3,
     slices: { memory: { ans: '5', variables: { A: '5' } }, home: { input: ['1', '+'], cursor: 1 } },
   })
 
@@ -115,6 +115,7 @@ test('MEM restores an older backup and reports corrupt files without applying th
     name: 'version-0.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy)),
   })
   await expect(readout(page)).toHaveAttribute('data-answer', '5')
+  await expect(readout(page)).toHaveAttribute('data-entry', 'MATHPRINT')
   await expect(readout(page)).toHaveAttribute('data-input', '12+')
   await expect(readout(page)).toHaveAttribute('data-cursor', '2')
   await expect(readout(page)).toHaveAttribute('data-insert', 'true')

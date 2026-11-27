@@ -16,11 +16,12 @@ export const modeRows = [
 
 type ModeRow = typeof modeRows[number]
 export type Modes = { [Row in ModeRow as Row['key']]: Row['choices'][number] } & {
+  entryExplicit: boolean
   clock: { shown: boolean; offset: number; timeFormat: '12h' | '24h'; dateFormat: 'MDY' | 'DMY' | 'YMD' }
 }
 
 export const initialModes = (entry: Modes['entry'] = 'MATHPRINT'): Modes => ({
-  entry, notation: 'NORMAL', digits: 'FLOAT', angle: 'RADIAN',
+  entry, entryExplicit: false, notation: 'NORMAL', digits: 'FLOAT', angle: 'RADIAN',
   graph: 'FUNC', style: 'THICK', plot: 'SEQUENTIAL', complex: 'REAL',
   split: 'FULL', fraction: 'n/d', answer: 'AUTO', diagnostics: 'OFF', wizards: 'ON',
   clock: { shown: false, offset: 0, timeFormat: '12h', dateFormat: 'MDY' },

@@ -37,7 +37,7 @@ const calculator = new Calculator(store, {
     void persistence?.flush()
     showNotice('RAM reset complete.')
   },
-}, () => display.refresh())
+}, () => display.refresh(), showNotice)
 const display = new Display(canvas, readout, store, () => calculator.modifier)
 store.subscribe(() => display.refresh())
 display.refresh()

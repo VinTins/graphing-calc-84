@@ -41,3 +41,5 @@ Open the app once online before using it in airplane mode. To move your data to 
 - **ALPHA → Y=** opens FRAC. In a MathPrint fraction, use **↓** to move from the numerator to the denominator and **→** to leave the template.
 - **2nd → MATH** opens TEST and LOGIC. Use **2nd → APPS** for scalar angle conversions.
 - In MathPrint, pressing **^** within an exponent creates a nested exponent. Press **→** at the end of the exponent to return to the main expression.
+- Deferred keys and menu items show **NOT YET AVAILABLE – coming in M#** with the planned milestone.
+- MathPrint is the default on upgrade unless the saved data establishes that you chose Classic. Selecting Classic in MODE and pressing **ENTER** records that choice for future reloads, backups, and upgrades.

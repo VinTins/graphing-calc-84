@@ -61,7 +61,7 @@ describe('whole-store saves', () => {
     const expected = source.snapshot()
     const { modes: _modes, ...legacySlices } = expected.slices
     const oldBackup = JSON.stringify({ schemaVersion: 0, ...legacySlices })
-    expected.slices.modes = initialModes('CLASSIC')
+    expected.slices.modes = initialModes()
 
     const store = createCalculatorStore()
     const disk = await openPersistence(store, { name })
@@ -133,13 +133,13 @@ describe('whole-store saves', () => {
     const expected = store.snapshot()
     const { modes: _modes, ...legacySlices } = expected.slices
     const old = { schemaVersion: 0, ...legacySlices, formerFeature: { tokens: ['A', '5'] } }
-    expected.slices.modes = initialModes('CLASSIC')
+    expected.slices.modes = initialModes()
     const raw = await openDB(name, 1, { upgrade: db => db.createObjectStore('data') })
     await raw.put('data', old, 'snapshot')
 
     const upgraded = createCalculatorStore()
     const disk = await openPersistence(upgraded, { name })
-    expect(upgraded.state).toEqual({ ...store.state, modes: initialModes('CLASSIC') })
+    expect(upgraded.state).toEqual({ ...store.state, modes: initialModes() })
     expect(await disk.flush()).toBe(true)
     expect(await raw.get('data', 'snapshot')).toEqual({
       ...expected, slices: { ...expected.slices, formerFeature: old.formerFeature },
@@ -148,7 +148,7 @@ describe('whole-store saves', () => {
     raw.close()
   })
 
-  it('migrates M1 schema 1 without altering calculator data and saves new MODE values', async () => {
+  it('migrates M1 schema 1 to MathPrint without losing calculator data', async () => {
     const name = databaseName()
     const previous = {
       schemaVersion: 1,
@@ -167,7 +167,7 @@ describe('whole-store saves', () => {
     const disk = await openPersistence(store, { name })
     expect(store.snapshot()).toEqual({
       schemaVersion: SCHEMA_VERSION,
-      slices: { ...previous.slices, modes: initialModes('CLASSIC') },
+      slices: { ...previous.slices, modes: initialModes() },
     })
     store.patch({ modes: { ...store.state.modes, angle: 'DEGREE', entry: 'MATHPRINT', complex: 'a+bi' } })
     expect(await disk.flush()).toBe(true)

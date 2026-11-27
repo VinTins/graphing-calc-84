@@ -113,7 +113,11 @@ const modes: Slice<Modes> = {
       const selected = data[row.key]
       if (!(row.choices as readonly unknown[]).includes(selected)) throw new Error('Invalid mode: ' + row.key)
       return [row.key, selected]
-    })) as Omit<Modes, 'clock'>
+    })) as Omit<Modes, 'clock' | 'entryExplicit'>
+    const entryExplicit = data.entryExplicit
+    if (typeof entryExplicit !== 'boolean' || (parsed.entry === 'CLASSIC' && !entryExplicit)) {
+      throw new Error('Invalid entry mode choice.')
+    }
     const clock = record(data.clock)
     if (typeof clock.shown !== 'boolean' || typeof clock.offset !== 'number' ||
         !Number.isSafeInteger(clock.offset) || Math.abs(clock.offset) > 8e15 ||
@@ -121,7 +125,7 @@ const modes: Slice<Modes> = {
         (clock.dateFormat !== 'MDY' && clock.dateFormat !== 'DMY' && clock.dateFormat !== 'YMD')) {
       throw new Error('Invalid clock settings.')
     }
-    return { ...parsed, clock: { shown: clock.shown, offset: clock.offset, timeFormat: clock.timeFormat, dateFormat: clock.dateFormat } }
+    return { ...parsed, entryExplicit, clock: { shown: clock.shown, offset: clock.offset, timeFormat: clock.timeFormat, dateFormat: clock.dateFormat } }
   },
 }
 
