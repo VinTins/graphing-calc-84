@@ -4,16 +4,23 @@ The supplied key map and test expectations define the app. Use the [version 5.8.
 
 ## M1
 
-- **What is the initial entry style?** M1 uses Classic entry, which the device supports. M2 adds the MODE switch and MathPrint templates. In Classic, separate powers evaluate left to right.
+- **What is the initial entry style?** M1 used Classic entry. Existing saves keep Classic on upgrade. New M2 installs start in MathPrint, the device default (p. 10). In Classic, separate powers evaluate left to right.
 - **When does Normal formatting use an exponent?** The version 5.8.0 guide specifies scientific notation below .001 for nonzero values as well as results that need more than ten integer digits (p. 23).
 - **What does CLEAR do at the empty prompt?** It clears the displayed transcript. ENTRY still recalls past submissions. At a prompt with input, CLEAR clears the line first (pp. 10–14).
 - **What happens when a variable is used before assignment?** The M1 default is zero for a real variable, pending a direct OS 5.8 check on a freshly reset device. Stored values and Ans keep their full decimal precision.
 - **What happens when you turn OFF in a menu?** M1 resumes at the home screen on ON, with the unfinished entry and cursor preserved. Modifier state is transient, including after reload and backup restore.
-- **Which shortcut menu keys work in M1?** The keypad includes F1–F5. Their menus arrive with the corresponding math, graph, matrix, and program features because the OS only enables some in specific contexts (pp. 13–14).
+- **Which shortcut menu keys work in M1?** The keypad includes F1–F5. M2 opens FRAC, FUNC, MTRX, and YVAR in their applicable home contexts. F5 becomes available in later graph and program contexts (pp. 13–14).
 
 ## M2
 
 - **How does a second power enter in MathPrint?** Entering 2^3^2 straight through nests the second power and gives 512. Pressing right-arrow to leave the exponent before the second power gives 64. Keep the Classic test at 64.
+
+- **Which errors apply to an imaginary result in Real mode?** A negative real square root reports ERR:NONREAL ANS. An explicit imaginary input can still produce complex output (p. 25). [Real-mode error example](https://education.ti.com/en/customer-support/knowledge-base/ti-83-84-plus-family/troubleshooting-messages-unexpected-results/36476)
+- **Which localization options appear?** The device only lists installed language packs (p. 28). This clean-room build includes English.
+- **Which random stream and numeric algorithms does OS 5.8 use?** The precise random sequence and solver internals are unverified. M2 uses an independent seedable generator and decimal numerical methods. Test the numerical commands against reference values and tolerances. Fixed results near discontinuities and the random sequence may differ from the device.
+- **When do graph and statistics MODE options take effect?** Their selections persist now. Plot settings take effect in M3, and the full statistics settings take effect in M4. PROB uses the wizard setting in M2.
+- **What can menu references evaluate yet?** The MTRX and YVAR shortcuts insert names. Matrix objects arrive in M5, and Y equations arrive in M3. F5 depends on the interactive context.
+- **Which ANGLE operations are supported in M2?** Scalar DMS and angle and coordinate conversions are available. Stored list integration follows the milestones for lists and remaining ANGLE support.
 
 ## M4
 

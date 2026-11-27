@@ -1,6 +1,13 @@
-import { errorNames, isSavedNumber, type ErrorName } from './math'
+import { clockLabels, type ClockDraft } from './clock'
+import { errorNames, type ErrorName } from './errors'
+import { presentationStyles, type Presentation } from './format'
+import { menus, type MenuGroup } from './menus'
 import { record } from './migrations'
+import { initialModes, modeRowCount, modeRows, type Modes } from './modes'
+import { isSavedNumber } from './numbers'
+import { probabilityFields, type ProbabilityWizard, type SampleFunction } from './probability-wizard'
 import { StateStore, type Slice } from './state-store'
+import { validStructures } from './templates'
 import { isToken, isVariable } from './tokens'
 
 export const HISTORY_LIMIT = 50
@@ -8,6 +15,7 @@ export const HISTORY_LIMIT = 50
 export interface Calculation {
   tokens: string[]
   result: string
+  shown?: string
 }
 
 export interface HomeState {
@@ -23,6 +31,8 @@ export interface HomeState {
 export interface MemoryState {
   ans: string
   variables: Record<string, string>
+  seed?: string
+  ansPresentation?: Presentation
 }
 
 export type Screen =
@@ -30,6 +40,11 @@ export type Screen =
   | { kind: 'off' }
   | { kind: 'mem' | 'reset'; selected: number }
   | { kind: 'error'; code: ErrorName; at: number; selected: number }
+  | { kind: 'menu'; group: MenuGroup; tab: number; selected: number }
+  | { kind: 'mode'; row: number; column: number }
+  | ({ kind: 'clock' } & ClockDraft)
+  | { kind: 'pieces'; count: number }
+  | ({ kind: 'wizard' } & ProbabilityWizard)
 
 const home: Slice<HomeState> = {
   initial: () => ({
@@ -47,7 +62,10 @@ const home: Slice<HomeState> = {
     const entries = array(data.entries).map(tokens)
     const transcript = array(data.transcript).map(item => {
       const line = record(item)
-      return { tokens: tokens(line.tokens), result: savedNumber(line.result) }
+      if (line.shown !== undefined && typeof line.shown !== 'string') throw new Error('Invalid display text.')
+      return { tokens: tokens(line.tokens), result: savedNumber(line.result),
+        ...(typeof line.shown === 'string' ? { shown: line.shown } : {}),
+      }
     })
     if (typeof data.insert !== 'boolean') throw new Error('Invalid insert state.')
     return {
@@ -67,10 +85,43 @@ const memory: Slice<MemoryState> = {
   read(value) {
     const data = record(value)
     const variables = Object.fromEntries(Object.entries(record(data.variables)).map(([name, amount]) => {
-      if (!isVariable(name)) throw new Error('Invalid saved variable.')
+      if (!isVariable(name) || typeof amount !== 'string' || amount.startsWith('[')) {
+        throw new Error('Invalid saved variable.')
+      }
       return [name, savedNumber(amount)]
     }))
-    return { ans: savedNumber(data.ans), variables }
+    const result: MemoryState = { ans: savedNumber(data.ans), variables }
+    if (data.seed !== undefined) {
+      if (typeof data.seed !== 'string' || !/^[1-9]\d{0,9}$/u.test(data.seed) || Number(data.seed) >= 2147483647) {
+        throw new Error('Invalid saved random seed.')
+      }
+      result.seed = data.seed
+    }
+    if (data.ansPresentation !== undefined) {
+      if (!presentationStyles.includes(data.ansPresentation as Presentation)) throw new Error('Invalid answer format.')
+      result.ansPresentation = data.ansPresentation as Presentation
+    }
+    return result
+  },
+}
+
+const modes: Slice<Modes> = {
+  initial: initialModes,
+  read(value) {
+    const data = record(value)
+    const parsed = Object.fromEntries(modeRows.map(row => {
+      const selected = data[row.key]
+      if (!(row.choices as readonly unknown[]).includes(selected)) throw new Error('Invalid mode: ' + row.key)
+      return [row.key, selected]
+    })) as Omit<Modes, 'clock'>
+    const clock = record(data.clock)
+    if (typeof clock.shown !== 'boolean' || typeof clock.offset !== 'number' ||
+        !Number.isSafeInteger(clock.offset) || Math.abs(clock.offset) > 8e15 ||
+        (clock.timeFormat !== '12h' && clock.timeFormat !== '24h') ||
+        (clock.dateFormat !== 'MDY' && clock.dateFormat !== 'DMY' && clock.dateFormat !== 'YMD')) {
+      throw new Error('Invalid clock settings.')
+    }
+    return { ...parsed, clock: { shown: clock.shown, offset: clock.offset, timeFormat: clock.timeFormat, dateFormat: clock.dateFormat } }
   },
 }
 
@@ -84,11 +135,36 @@ const screen: Slice<Screen> = {
     }
     if (data.kind === 'error' && errorNames.includes(data.code as ErrorName)) {
       return {
-        kind: 'error',
-        code: data.code as ErrorName,
-        at: index(data.at, Number.MAX_SAFE_INTEGER),
-        selected: index(data.selected, 1),
+        kind: 'error', code: data.code as ErrorName,
+        at: index(data.at, Number.MAX_SAFE_INTEGER), selected: index(data.selected, 1),
       }
+    }
+    if (data.kind === 'menu' && typeof data.group === 'string' && Object.hasOwn(menus, data.group)) {
+      const group = data.group as MenuGroup
+      const tab = index(data.tab, menus[group].length - 1)
+      return { kind: 'menu', group, tab, selected: index(data.selected, menus[group][tab].items.length - 1) }
+    }
+    if (data.kind === 'mode') {
+      const row = index(data.row, modeRowCount - 1)
+      const choices = modeRows[row]?.choices.length ?? 1
+      return { kind: 'mode', row, column: index(data.column, choices - 1) }
+    }
+    if (data.kind === 'clock' && Array.isArray(data.values) && data.values.length === 8 &&
+        data.values.every(value => typeof value === 'string')) {
+      return { kind: 'clock', selected: index(data.selected, clockLabels.length - 1),
+        values: [...data.values], ...(data.invalid === true ? { invalid: true } : {}),
+      }
+    }
+    if (data.kind === 'pieces') {
+      if (typeof data.count !== 'number' || data.count < 1) throw new Error('Invalid piece count.')
+      return { kind: 'pieces', count: index(data.count, 5) }
+    }
+    if (data.kind === 'wizard' && typeof data.name === 'string' && Object.hasOwn(probabilityFields, data.name)) {
+      const name = data.name as SampleFunction
+      const fields = array(data.fields).map(tokens)
+      if (fields.length !== probabilityFields[name].length) throw new Error('Invalid probability fields.')
+      const selected = index(data.selected, fields.length)
+      return { kind: 'wizard', name, fields, selected, cursor: index(data.cursor, fields[selected]?.length ?? 0) }
     }
     throw new Error('Invalid saved screen.')
   },
@@ -101,7 +177,7 @@ function array(value: unknown): unknown[] {
 
 function tokens(value: unknown): string[] {
   const list = array(value)
-  if (!list.every(isToken)) throw new Error('Invalid saved token.')
+  if (!list.every(isToken) || !validStructures(list)) throw new Error('Invalid saved token.')
   return [...list]
 }
 
@@ -117,7 +193,7 @@ function index(value: unknown, maximum: number): number {
   return value
 }
 
-const slices = { home, memory, screen }
+const slices = { home, memory, modes, screen }
 
 export type CalculatorStore = StateStore<typeof slices>
 export const createCalculatorStore = (): CalculatorStore => new StateStore(slices)

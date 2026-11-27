@@ -1,6 +1,6 @@
 # Graphing Calc 84
 
-Graphing Calc 84 is an offline calculator PWA for phones. M1 includes the touch keypad, Classic home editor, basic arithmetic, variable storage, entry recall, and MEM backup and restore.
+Graphing Calc 84 is an offline calculator PWA for phones. M2 includes the touch keypad, Classic and MathPrint editors, MATH and TEST menus, trig, logs, complex numbers, MODE settings, and MEM backup and restore.
 
 ## Run locally
 
@@ -34,3 +34,10 @@ To run the browser tests, install Chromium once and run the browser suite:
 - **Android.** Open the Pages URL in Chrome. Tap **⋮ → Install app** and follow the prompt.
 
 Open the app once online before using it in airplane mode. To move your data to another phone, press **2nd → + (MEM) → Backup**, save the JSON file, then choose **Restore** on the new phone. Restore validates the whole backup and upgrades supported older formats. If the file is invalid or unsupported, the app shows an error and keeps your current data. **RAM reset** asks you to confirm before clearing calculator state.
+
+## M2 keypad shortcuts
+
+- **MODE → ↑** opens the Classic and MathPrint row. Choose a value with the arrows, press **ENTER** to apply it, and press **2nd → MODE** to return home.
+- **ALPHA → Y=** opens FRAC. In a MathPrint fraction, use **↓** to move from the numerator to the denominator and **→** to leave the template.
+- **2nd → MATH** opens TEST and LOGIC. Use **2nd → APPS** for scalar angle conversions.
+- In MathPrint, pressing **^** within an exponent creates a nested exponent. Press **→** at the end of the exponent to return to the main expression.

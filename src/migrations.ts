@@ -1,4 +1,6 @@
-export const SCHEMA_VERSION = 1
+import { initialModes } from './modes'
+
+export const SCHEMA_VERSION = 2
 
 export type RecordValue = Record<string, unknown>
 
@@ -18,6 +20,9 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
   0(previous) {
     const { schemaVersion: _version, ...slices } = previous
     return { schemaVersion: 1, slices }
+  },
+  1(previous) {
+    return { schemaVersion: 2, slices: { ...record(previous.slices), modes: initialModes('CLASSIC') } }
   },
 }
 

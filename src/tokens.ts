@@ -1,26 +1,50 @@
+import { END, FIELD, isTemplate, templates } from './templates'
+
+type Variable = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z' | 'θ'
+type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
+
 const variable = /^[A-Zθ]$/u
 const digit = /^[0-9]$/u
+const reference = /^(?:Y[0-9]|L[1-6]|\[[A-J]\])$/u
 
-export const isVariable = (token: string | undefined): token is string =>
+export const isVariable = (token: string | undefined): token is Variable =>
   token !== undefined && variable.test(token)
-
-export const isDigit = (token: string | undefined): token is string =>
+export const isDigit = (token: string | undefined): token is Digit =>
   token !== undefined && digit.test(token)
+export const isReference = (token: string | undefined): boolean =>
+  token !== undefined && reference.test(token)
+
+export const functionNames = [
+  '√', '∛', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'log', 'ln', 'exp', '10^',
+  'abs', 'round', 'iPart', 'fPart', 'int', 'min', 'max', 'lcm', 'gcd', 'remainder',
+  'conj', 'real', 'imag', 'angle', 'logBASE', 'randInt', 'randNorm', 'randBin', 'randIntNoRep',
+  'R►Pr', 'R►Pθ', 'P►Rx', 'P►Ry', 'fMin', 'fMax', 'nDeriv', 'fnInt', 'sum', 'Σ', 'piecewise',
+] as const
 
 const symbols = new Set([
-  '.', '+', '-', 'neg', '×', '÷', '^', '²', '⁻¹', '√(', '(', ')',
-  'EE', 'π', 'e', 'Ans', '→', ',', '{', '}', '[', ']', '"', ' ', ':', '?',
+  '.', '+', '-', 'neg', '×', '÷', '^', '²', '³', '⁻¹', '(', ')',
+  'EE', 'π', 'e', 'i', 'Ans', '→', ',', '{', '}', '[', ']', '"', ' ', ':', '?',
+  'n', 'u', 'v', 'w', 'rand', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar',
+  '=', '≠', '>', '≥', '<', '≤', 'and', 'or', 'xor', 'not(',
+  '°', '′', 'rad', '►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS',
+  END, FIELD, ...functionNames.map(name => name + '('),
 ])
 
 export function isToken(token: unknown): token is string {
-  return typeof token === 'string' && (symbols.has(token) || isDigit(token) || isVariable(token))
+  return typeof token === 'string' && (
+    symbols.has(token) || isTemplate(token) || isDigit(token) || isVariable(token) || isReference(token)
+  )
 }
 
 const glyphs: Readonly<Record<string, string>> = {
-  neg: '⁻',
-  '-': '−',
-  EE: 'ᴇ',
+  neg: '⁻', '-': '−', EE: 'ᴇ',
+  'asin(': 'sin⁻¹(', 'acos(': 'cos⁻¹(', 'atan(': 'tan⁻¹(',
+  'exp(': 'e^(', '10^(': '10^(', '10^': '10^',
+  rad: 'ʳ', nthRoot: 'ˣ√', fractionBar: '⁄', mixedBar: 'ᴜ',
+  and: ' and ', or: ' or ', xor: ' xor ', nPr: ' nPr ', nCr: ' nCr ',
+  [FIELD]: ',', [END]: ')',
 }
 
-export const glyph = (token: string): string => glyphs[token] ?? token
+export const glyph = (token: string): string =>
+  isTemplate(token) ? templates[token].glyph : glyphs[token] ?? token
 export const inputText = (tokens: readonly string[]): string => tokens.map(glyph).join('')

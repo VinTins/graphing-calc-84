@@ -1,40 +1,36 @@
 import { menuItems, type Modifier } from './calculator'
 import type { CalculatorStore, HomeState, Screen } from './calculator-state'
-import { formatAnswer } from './math'
-import { glyph, inputText } from './tokens'
+import { clockLabels, clockText, dateText } from './clock'
+import { errorHelp } from './errors'
+import { formatAnswer } from './format'
+import { answerRows, expressionRows, type Box, type Caret } from './mathprint-layout'
+import { menuLabel, menus } from './menus'
+import { modeRows, selectedModeColumn, type Modes } from './modes'
+import { probabilityFields } from './probability-wizard'
+import { inputText } from './tokens'
 
 const WIDTH = 320
 const HEIGHT = 240
 const PADDING = 15
 const LINE_WIDTH = WIDTH - PADDING * 2
-const FIRST_LINE = 52
-const LINE_HEIGHT = 23
-const VISIBLE_LINES = 9
+const FIRST_LINE = 53
+const LINE_HEIGHT = 22
+const HEAD = 35
 
 const palette = {
-  background: '#102729',
-  off: '#101719',
-  rule: '#305052',
-  text: '#e7f5eb',
-  muted: '#a4c4b7',
-  result: '#9ce6c7',
-  selected: '#255250',
-  second: '#4aa3df',
-  alpha: '#6cc04a',
+  background: '#102729', off: '#101719', rule: '#305052', text: '#e7f5eb',
+  muted: '#a4c4b7', result: '#9ce6c7', selected: '#255250', second: '#4aa3df', alpha: '#6cc04a',
 }
 
-interface Line {
-  text: string
-  right?: boolean
-  selected?: boolean
-  cursorX?: number
-}
-
-const titles = { mem: 'MEM', reset: 'RAM reset', error: 'ERROR' }
+interface Row { box: Box; right?: boolean; selected?: boolean }
+const titles = { home: 'HOME', mem: 'MEM', reset: 'RAM reset', error: 'ERROR', mode: 'MODE', clock: 'SET CLOCK', pieces: 'PIECEWISE', wizard: 'PROB' }
+type SystemScreen = Extract<Screen, { kind: 'mem' | 'reset' | 'error' }>
 
 export class Display {
   private readonly context: CanvasRenderingContext2D
   private blink = true
+  private widths = new Map<string, number>()
+  private currentRows: { home: HomeState; entry: Modes['entry']; rows: Row[] } | undefined
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -57,6 +53,21 @@ export class Display {
     this.paint()
   }
 
+  private setFont(size: number, bold = false): void {
+    this.context.font = (bold ? 'bold ' : '') + size + 'px monospace'
+  }
+
+  private measure = (text: string, size: number): number => {
+    const key = size + '|' + text
+    const known = this.widths.get(key)
+    if (known !== undefined) return known
+    this.setFont(size)
+    const width = this.context.measureText(text).width
+    if (this.widths.size >= 2048) this.widths.clear()
+    this.widths.set(key, width)
+    return width
+  }
+
   private paint(): void {
     const scale = window.devicePixelRatio || 1
     const width = Math.round(WIDTH * scale)
@@ -67,127 +78,269 @@ export class Display {
     }
     const ctx = this.context
     ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
-    const { home, screen } = this.store.state
+    const { home, screen, modes } = this.store.state
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
-    this.syncReadout(home, screen)
+    this.syncReadout(home, screen, modes)
     if (screen.kind === 'off') return
-
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
-    ctx.font = 'bold 11px system-ui, sans-serif'
-    ctx.fillStyle = palette.muted
-    ctx.fillText(screen.kind === 'home' ? 'HOME' : titles[screen.kind], PADDING, 21)
-    if (screen.kind === 'home') {
-      ctx.textAlign = 'right'
-      ctx.fillText('CLASSIC', WIDTH - PADDING, 21)
-      ctx.textAlign = 'left'
+    if (screen.kind === 'menu') this.paintTabs(screen)
+    else {
+      ctx.font = 'bold 11px system-ui, sans-serif'
+      ctx.fillStyle = palette.muted
+      ctx.fillText(titles[screen.kind], PADDING, 21)
+      if (screen.kind === 'home') {
+        const traits: string[] = [modes.angle, modes.complex, modes.entry]
+        if (modes.clock.shown) traits.unshift(clockText(modes.clock))
+        ctx.textAlign = 'right'
+        ctx.fillText(traits.join('   '), WIDTH - PADDING, 21)
+        ctx.textAlign = 'left'
+      } else if (screen.kind === 'clock') {
+        ctx.textAlign = 'right'
+        ctx.fillText(dateText(modes.clock), WIDTH - PADDING, 21)
+        ctx.textAlign = 'left'
+      }
     }
     ctx.fillStyle = palette.rule
     ctx.fillRect(PADDING, 31, LINE_WIDTH, 1)
-    ctx.font = '17px monospace'
-    if (screen.kind === 'home') this.paintHome(home)
-    else this.paintMenu(screen)
+    if (screen.kind === 'home') this.paintHome(home, modes)
+    else if (screen.kind === 'menu') this.paintMathMenu(screen)
+    else if (screen.kind === 'mode') this.paintMode(screen, modes)
+    else if (screen.kind === 'clock') this.paintClock(screen)
+    else if (screen.kind === 'pieces') {
+      this.menuLine(0, 'Pieces   ' + screen.count, true)
+      this.menuLine(2, 'ENTER to insert')
+    } else if (screen.kind === 'wizard') this.paintProbabilityWizard(screen)
+    else this.paintSystemMenu(screen)
   }
 
-  private syncReadout(home: HomeState, screen: Screen): void {
-    const status = screen.kind === 'error'
-      ? 'ERR:' + screen.code
-      : screen.kind === 'mem' || screen.kind === 'reset'
-        ? menuItems[screen.kind][screen.selected]
-        : screen.kind
+  private syncReadout(home: HomeState, screen: Screen, modes: Modes): void {
+    let status: string = screen.kind
+    if (screen.kind === 'error') status = 'ERR:' + screen.code
+    else if (screen.kind === 'mem' || screen.kind === 'reset') status = menuItems[screen.kind][screen.selected]
+    else if (screen.kind === 'menu') {
+      const tab = menus[screen.group][screen.tab]
+      status = tab.title + ' ' + tab.items[screen.selected].label
+    } else if (screen.kind === 'mode') {
+      status = 'MODE ' + (modeRows[screen.row]?.choices[screen.column] ?? (screen.row === modeRows.length ? 'SET CLOCK' : 'LANGUAGE ENGLISH'))
+    } else if (screen.kind === 'clock') {
+      status = 'SET CLOCK ' + clockLabels[screen.selected]
+    }
+    if (screen.kind === 'pieces') status = 'PIECEWISE ' + screen.count + ' pieces'
+    else if (screen.kind === 'wizard') status = screen.name + ' ' +
+      (probabilityFields[screen.name][screen.selected] ?? 'Paste')
     const previous = home.transcript.at(-1)
     const input = inputText(home.input)
-    const result = previous ? formatAnswer(previous.result) : ''
-    const text = [
-      status, input ? 'Input ' + input : '', result ? 'Answer ' + result : '',
-    ].filter(Boolean).join('. ')
+    const result = previous ? previous.shown ?? formatAnswer(previous.result) : ''
+    const text = [status, input ? 'Input ' + input : '', result ? 'Answer ' + result : ''].filter(Boolean).join('. ')
     if (this.readout.textContent !== text) this.readout.textContent = text
-    this.readout.dataset.screen = screen.kind
-    this.readout.dataset.input = input
-    this.readout.dataset.answer = result
-    this.readout.dataset.cursor = String(home.cursor)
-    this.readout.dataset.insert = String(home.insert)
-    this.readout.dataset.modifier = this.getModifier()
+    Object.assign(this.readout.dataset, {
+      screen: screen.kind, input, answer: result, cursor: String(home.cursor), insert: String(home.insert),
+      modifier: this.getModifier(), entry: modes.entry, angle: modes.angle, complex: modes.complex,
+    })
   }
 
-  private paintHome(home: HomeState): void {
-    const lines: Line[] = []
+  private homeRows(home: HomeState, modes: Modes): Row[] {
+    if (this.currentRows?.home === home && this.currentRows.entry === modes.entry) return this.currentRows.rows
+    const lines: Row[] = []
+    const mathPrint = modes.entry === 'MATHPRINT'
     for (const [index, item] of home.transcript.entries()) {
-      lines.push(...this.wrap(item.tokens).map(line => ({ ...line, selected: home.selection === index * 2 })))
-      lines.push({ text: formatAnswer(item.result), right: true, selected: home.selection === index * 2 + 1 })
+      const input = expressionRows(item.tokens, undefined, this.measure, LINE_WIDTH, mathPrint)
+      lines.push(...input.map(box => ({ box, selected: home.selection === index * 2 })))
+      const output = answerRows(item.shown ?? formatAnswer(item.result), this.measure, LINE_WIDTH, mathPrint)
+      lines.push(...output.map(box => ({ box, right: true, selected: home.selection === index * 2 + 1 })))
     }
-    lines.push(...this.wrap(home.input, home.selection === null ? home.cursor : undefined))
-
-    const selected = lines.findIndex(line => line.selected || line.cursorX !== undefined)
-    const tail = Math.max(0, lines.length - VISIBLE_LINES)
-    const start = Math.min(tail, Math.max(0, selected))
-    for (const [row, line] of lines.slice(start, start + VISIBLE_LINES).entries()) {
-      this.paintLine(row, line)
-      if (line.cursorX !== undefined && this.blink) this.paintCursor(row, line.cursorX, home.insert)
-    }
-  }
-
-  private wrap(tokens: readonly string[], cursor?: number): Line[] {
-    const ctx = this.context
-    const lines: Line[] = []
-    let line: Line = { text: '' }
-    for (let index = 0; index <= tokens.length; index++) {
-      const part = index === tokens.length ? ' ' : glyph(tokens[index])
-      const position = ctx.measureText(line.text).width
-      if (line.text && position + ctx.measureText(part).width > LINE_WIDTH &&
-          (index < tokens.length || cursor === index)) {
-        lines.push(line)
-        line = { text: '' }
-      }
-      if (index === cursor) line.cursorX = ctx.measureText(line.text).width
-      if (index < tokens.length) line.text += part
-    }
-    lines.push(line)
+    lines.push(...expressionRows(home.input, home.selection === null ? home.cursor : undefined, this.measure, LINE_WIDTH, mathPrint)
+      .map(box => ({ box })))
+    this.currentRows = { home, entry: modes.entry, rows: lines }
     return lines
   }
 
-  private paintLine(row: number, line: Line): void {
-    const ctx = this.context
-    const y = FIRST_LINE + row * LINE_HEIGHT
-    if (line.selected) {
-      ctx.fillStyle = palette.selected
-      ctx.fillRect(PADDING - 4, y - 17, LINE_WIDTH + 8, 21)
+  private paintHome(home: HomeState, modes: Modes): void {
+    const rows = this.homeRows(home, modes)
+    const heights = rows.map(({ box }) => Math.max(22, Math.ceil(box.above + box.below + 6)))
+    const capacity = HEIGHT - HEAD
+    const target = rows.findIndex(row => row.selected || row.box.caret)
+    let end = rows.length
+    let used = 0
+    if (target >= 0 && target < end - 1) {
+      for (let index = target; index < end; index++) {
+        if (used + heights[index] > capacity) {
+          end = Math.max(target + 1, index)
+          break
+        }
+        used += heights[index]
+      }
     }
-    ctx.fillStyle = line.right ? palette.result : palette.text
-    ctx.textAlign = line.right ? 'right' : 'left'
-    ctx.fillText(line.text, line.right ? WIDTH - PADDING : PADDING, y)
-    ctx.textAlign = 'left'
+    let start = end - 1
+    used = heights[start]
+    while (start > 0 && used + heights[start - 1] <= capacity) used += heights[--start]
+
+    const ctx = this.context
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(PADDING - 4, HEAD, LINE_WIDTH + 8, HEIGHT - HEAD)
+    ctx.clip()
+    let top = HEAD + 2
+    for (let index = start; index < end; index++) {
+      const { box, right, selected } = rows[index]
+      const base = top + box.above + 1
+      const scrollX = box.caret ? Math.max(0, box.caret.x + box.caret.size - LINE_WIDTH) : 0
+      const x = right ? WIDTH - PADDING - box.width : PADDING - scrollX
+      if (selected) {
+        ctx.fillStyle = palette.selected
+        ctx.fillRect(PADDING - 4, top, LINE_WIDTH + 8, heights[index])
+      }
+      ctx.fillStyle = right ? palette.result : palette.text
+      box.draw(ctx, x, base)
+      if (box.caret && this.blink) this.paintCursor(box.caret, x, base, home.insert)
+      top += heights[index]
+    }
+    ctx.restore()
   }
 
-  private paintCursor(row: number, offset: number, insert: boolean): void {
+  private paintCursor(caret: Caret, x: number, baseline: number, insert: boolean): void {
     const ctx = this.context
-    const y = FIRST_LINE + row * LINE_HEIGHT
-    const x = PADDING + offset
+    const y = baseline + caret.y
+    x += caret.x
     const modifier = this.getModifier()
     ctx.fillStyle = modifier === 'second' ? palette.second
       : modifier === 'normal' ? palette.result : palette.alpha
+    const width = caret.size * .64
     if (insert && modifier === 'normal') {
-      ctx.fillRect(x, y + 2, 11, 2)
+      ctx.fillRect(x, y + 2, width, 2)
     } else {
-      ctx.globalAlpha = modifier === 'normal' ? 0.65 : 1
-      ctx.fillRect(x, y - 15, 11, 18)
+      ctx.globalAlpha = modifier === 'normal' ? .64 : 1
+      ctx.fillRect(x, y - caret.size * .85, width, caret.size * 1.04)
       ctx.globalAlpha = 1
       if (modifier !== 'normal') {
+        this.setFont(caret.size)
         ctx.fillStyle = palette.background
         ctx.fillText(modifier === 'second' ? '↑' : 'A', x, y)
       }
     }
   }
 
-  private paintMenu(screen: Exclude<Screen, { kind: 'off' | 'home' }>): void {
-    const title = screen.kind === 'error' ? 'ERR:' + screen.code : screen.kind === 'reset' ? 'Clear RAM?' : ''
-    if (title) this.paintLine(0, { text: title })
+  private paintTabs(screen: Extract<Screen, { kind: 'menu' }>): void {
+    const ctx = this.context
+    this.setFont(12, true)
+    let x = PADDING
+    for (const [index, group] of menus[screen.group].entries()) {
+      const width = ctx.measureText(group.title).width
+      if (index === screen.tab) {
+        ctx.fillStyle = palette.selected
+        ctx.fillRect(x - 4, 7, width + 8, 19)
+      }
+      ctx.fillStyle = index === screen.tab ? palette.result : palette.muted
+      ctx.fillText(group.title, x, 21)
+      x += width + 13
+    }
+  }
+
+  private paintMathMenu(screen: Extract<Screen, { kind: 'menu' }>): void {
+    const items = menus[screen.group][screen.tab].items
+    const start = Math.max(0, screen.selected - 8)
+    items.slice(start, start + 9).forEach((item, index) => {
+      this.menuLine(index, menuLabel(index + start) + ':' + item.label, index + start === screen.selected)
+    })
+    if (items.length > start + 9) {
+      this.context.fillStyle = palette.muted
+      this.context.fillText('↓', WIDTH - PADDING - 8, HEIGHT - 6)
+    }
+  }
+
+  private menuLine(row: number, label: string, selected = false): void {
+    const y = FIRST_LINE + row * LINE_HEIGHT
+    const ctx = this.context
+    if (selected) {
+      ctx.fillStyle = palette.selected
+      ctx.fillRect(PADDING - 4, y - 16, LINE_WIDTH + 8, 20)
+    }
+    this.setFont(16)
+    ctx.fillStyle = palette.text
+    ctx.fillText(label, PADDING, y)
+  }
+
+  private paintSystemMenu(screen: SystemScreen): void {
+    const hasTitle = screen.kind !== 'mem'
+    if (screen.kind === 'error') this.menuLine(0, 'ERR:' + screen.code)
+    if (screen.kind === 'reset') this.menuLine(0, 'Clear RAM?')
     for (const [index, option] of menuItems[screen.kind].entries()) {
-      this.paintLine(index + (title ? 2 : 0), {
-        text: String(index + 1) + ':' + option,
-        selected: screen.selected === index,
+      this.menuLine(index + (hasTitle ? 2 : 0), String(index + 1) + ':' + option, screen.selected === index)
+    }
+    if (screen.kind === 'error') {
+      this.setFont(12)
+      this.context.fillStyle = palette.muted
+      const words = errorHelp[screen.code].split(' ')
+      let line = ''
+      let y = 157
+      for (const word of words) {
+        const next = line ? line + ' ' + word : word
+        if (this.context.measureText(next).width > LINE_WIDTH) {
+          this.context.fillText(line, PADDING, y)
+          y += 17
+          line = word
+        } else line = next
+      }
+      this.context.fillText(line, PADDING, y)
+    }
+  }
+
+  private paintMode(screen: Extract<Screen, { kind: 'mode' }>, modes: Modes): void {
+    const start = Math.max(0, screen.row - 4)
+    const ctx = this.context
+    for (let row = start; row <= Math.min(start + 4, modeRows.length + 1); row++) {
+      const top = 46 + (row - start) * 37
+      const group = modeRows[row]
+      if (!group) {
+        this.setFont(13, true)
+        if (row === screen.row) {
+          ctx.fillStyle = palette.selected
+          ctx.fillRect(PADDING - 4, top - 11, LINE_WIDTH + 8, 18)
+        }
+        ctx.fillStyle = palette.text
+        ctx.fillText(row === modeRows.length ? 'SET CLOCK' : 'LANGUAGE   ENGLISH', PADDING, top + 2)
+        continue
+      }
+      this.setFont(10, true)
+      ctx.fillStyle = palette.muted
+      ctx.fillText(group.title, PADDING, top)
+      this.setFont(12, true)
+      let x = PADDING
+      const active = selectedModeColumn(row, modes)
+      group.choices.forEach((option, column) => {
+        const width = ctx.measureText(option).width
+        if (row === screen.row && column === screen.column) {
+          ctx.fillStyle = palette.selected
+          ctx.fillRect(x - 3, top + 2, width + 6, 17)
+        }
+        ctx.fillStyle = active === column ? palette.result : palette.text
+        ctx.fillText(option, x, top + 15)
+        if (active === column) ctx.fillRect(x, top + 17, width, 1)
+        x += width + (group.choices.length > 6 ? 8 : 11)
       })
     }
+  }
+
+  private paintProbabilityWizard(screen: Extract<Screen, { kind: 'wizard' }>): void {
+    this.menuLine(0, screen.name)
+    for (const [index, label] of probabilityFields[screen.name].entries()) {
+      const tokens = screen.fields[index]
+      const text = label + '   ' + inputText(tokens)
+      this.menuLine(index + 2, text, index === screen.selected)
+      if (index === screen.selected && this.blink) {
+        const cursor = this.measure(label + '   ' + inputText(tokens.slice(0, screen.cursor)), 16)
+        this.paintCursor({ size: 16, x: cursor, y: 0 }, PADDING, FIRST_LINE + (index + 2) * LINE_HEIGHT, false)
+      }
+    }
+    this.menuLine(6, 'Paste', screen.selected === 3)
+  }
+
+  private paintClock(screen: Extract<Screen, { kind: 'clock' }>): void {
+    clockLabels.forEach((label, row) => {
+      const value = screen.values[row]
+      this.menuLine(row, value === undefined ? label + (screen.invalid ? '   ERR:VALIDATION' : '') : label + '   ' + value, row === screen.selected)
+    })
   }
 }

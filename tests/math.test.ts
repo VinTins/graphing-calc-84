@@ -53,7 +53,7 @@ describe('Classic expressions', () => {
     ['1.2.3', 'SYNTAX', 3],
     ['2→3', 'SYNTAX', 2],
     ['1÷0', 'DIVIDE BY 0', 1],
-    ['√(−1)', 'DOMAIN', 0],
+    ['√(−1)', 'NONREAL ANS', 0],
     ['10^100', 'OVERFLOW', 2],
   ])('locates errors for %s', (expression, code, position) => {
     expect(() => run(expression)).toThrow(expect.objectContaining({ code, position }))

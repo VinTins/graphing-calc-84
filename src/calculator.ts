@@ -1,6 +1,14 @@
 import { type CalculatorStore, type HomeState, type Screen, HISTORY_LIMIT } from './calculator-state'
+import { changeClock, clockDraft, clockLabels, storeClock } from './clock'
+import { CalcError } from './errors'
+import { formatAnswer } from './format'
 import { keys } from './keys'
-import { evaluate, CalcError } from './math'
+import { evaluate } from './math'
+import { menus, menuIndex, type MenuGroup } from './menus'
+import { modeRowCount, modeRows, selectedModeColumn } from './modes'
+import { decode, type Scalar } from './numbers'
+import { newWizard, sampler } from './probability-wizard'
+import { isStructure, newTemplate, templateSpan, verticalTemplateMove, type Template } from './templates'
 import { isDigit, isToken } from './tokens'
 
 export type Modifier = 'normal' | 'second' | 'alpha' | 'lock'
@@ -18,15 +26,25 @@ export const menuItems = {
 } as const
 
 const mainTokens: Readonly<Record<string, string>> = {
-  variable: 'X', inverse: '⁻¹', power: '^', square: '²', comma: ',', open: '(',
+  inverse: '⁻¹', power: '^', square: '²', comma: ',', open: '(',
   close: ')', divide: '÷', multiply: '×', subtract: '-', store: '→', add: '+',
-  decimal: '.', negate: 'neg',
+  decimal: '.', negate: 'neg', sin: 'sin(', cos: 'cos(', tan: 'tan(', log: 'log(', ln: 'ln(',
 }
 const secondTokens: Readonly<Record<string, string>> = {
   square: '√(', power: 'π', comma: 'EE', open: '{', close: '}', divide: 'e',
-  multiply: '[', subtract: ']', negate: 'Ans',
+  multiply: '[', subtract: ']', negate: 'Ans', decimal: 'i', sin: 'asin(', cos: 'acos(', tan: 'atan(',
+  log: '10^(', ln: 'exp(', '1': 'L1', '2': 'L2', '3': 'L3', '4': 'L4', '5': 'L5', '6': 'L6',
+  '7': 'u', '8': 'v', '9': 'w',
 }
-const joinsAns = new Set(['+', '-', '×', '÷', '^', '²', '⁻¹'])
+const joinsAns = new Set([
+  '+', '-', '×', '÷', '^', '²', '³', '⁻¹', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar',
+  '►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS', '°', '′', 'rad',
+  '=', '≠', '>', '≥', '<', '≤', 'and', 'or', 'xor',
+])
+const shortcutKeys: Readonly<Record<string, MenuGroup>> = {
+  'y-equations': 'frac', window: 'func', zoom: 'mtrx', trace: 'yvar',
+}
+const graphVariables = { FUNC: 'X', PAR: 'T', POL: 'θ', SEQ: 'n' }
 
 export class Calculator {
   modifier: Modifier = 'normal'
@@ -52,22 +70,26 @@ export class Calculator {
       this.modifier = this.modifier === 'second' ? 'normal' : 'second'
     } else if (id === 'alpha') {
       if (this.modifier === 'second') this.modifier = 'lock'
-      else if (this.modifier === 'normal') this.modifier = 'alpha'
-      else this.modifier = 'normal'
+      else this.modifier = this.modifier === 'normal' ? 'alpha' : 'normal'
     } else {
       const modifier = this.modifier
       if (modifier !== 'lock') this.modifier = 'normal'
-      if (modifier === 'second' && id === 'on') {
-        this.store.patch({ screen: { kind: 'off' } })
-      } else if (modifier === 'second' && id === 'mode') {
-        this.quit(screen)
-      } else if (screen.kind === 'home') {
-        this.pressHome(id, modifier)
-      } else {
-        this.pressMenu(screen, id)
-      }
+      if (modifier === 'second' && id === 'on') this.store.patch({ screen: { kind: 'off' } })
+      else if (modifier === 'second' && id === 'mode') this.quit(screen)
+      else if (modifier === 'normal' && id === 'mode') this.openMode(1)
+      else if (screen.kind === 'home') this.pressHome(id, modifier)
+      else if (screen.kind === 'mode') this.pressMode(screen, id)
+      else if (screen.kind === 'clock') this.pressClock(screen, id)
+      else if (screen.kind === 'menu') this.pressMathMenu(screen, id, modifier)
+      else if (screen.kind === 'pieces') this.pressPieces(screen, id)
+      else if (screen.kind === 'wizard') this.pressProbabilityWizard(screen, id, modifier)
+      else this.pressSystemMenu(screen, id)
     }
     this.redraw()
+  }
+
+  private get mathPrint(): boolean {
+    return this.store.state.modes.entry === 'MATHPRINT'
   }
 
   private pressHome(id: string, modifier: Modifier): void {
@@ -75,10 +97,20 @@ export class Calculator {
       if (id === 'delete') this.edit({ insert: !this.store.state.home.insert })
       else if (id === 'add') this.store.patch({ screen: { kind: 'mem', selected: 0 } })
       else if (id === 'enter') this.recall()
-      else if (secondTokens[id]) this.type(secondTokens[id])
+      else if (id === 'math') this.openMenu('test')
+      else if (id === 'apps') this.openMenu('angle')
+      else if (id === 'square' && this.mathPrint) this.insertTemplate('mp:sqrt')
+      else if ((id === 'log' || id === 'ln') && this.mathPrint) {
+        this.insertTemplate('mp:pow', id === 'log' ? ['1', '0'] : ['e'])
+      } else if (secondTokens[id]) this.type(secondTokens[id])
       return
     }
     if (modifier === 'alpha' || modifier === 'lock') {
+      const shortcut = shortcutKeys[id]
+      if (shortcut) {
+        if (shortcut !== 'mtrx' || this.mathPrint) this.openMenu(shortcut)
+        return
+      }
       const label = keys.get(id)?.alpha
       const token = label === 'space' ? ' ' : label
       if (isToken(token)) {
@@ -87,11 +119,14 @@ export class Calculator {
       }
       if (modifier === 'alpha' || id === 'enter') return
     }
-    if (id === 'up' || id === 'down') this.selectHistory(id === 'up' ? -1 : 1)
+    if (id === 'up' || id === 'down') this.moveVertical(id === 'up' ? -1 : 1)
     else if (id === 'left' || id === 'right') this.move(id === 'left' ? -1 : 1)
     else if (id === 'delete') this.remove()
     else if (id === 'clear') this.clear()
     else if (id === 'enter') this.submit()
+    else if (id === 'math') this.openMenu('math')
+    else if (id === 'power' && this.mathPrint) this.insertTemplate('mp:pow')
+    else if (id === 'variable') this.type(graphVariables[this.store.state.modes.graph])
     else if (isDigit(id)) this.type(id)
     else if (mainTokens[id]) this.type(mainTokens[id])
   }
@@ -101,8 +136,16 @@ export class Calculator {
     const input = [...home.input]
     let cursor = home.cursor
     if (input.length === 0 && joinsAns.has(token)) input[cursor++] = 'Ans'
-    input.splice(cursor, home.insert ? 0 : 1, token)
+    input.splice(cursor, home.insert || isStructure(input[cursor]) ? 0 : 1, token)
     this.edit({ input, cursor: cursor + 1, selection: null, recallIndex: null })
+  }
+
+  private insertTemplate(template: Template, base: string[] = []): void {
+    const { home } = this.store.state
+    const input = [...home.input]
+    const prefix = template === 'mp:pow' && !base.length && !input.length ? ['Ans'] : base
+    input.splice(home.cursor, 0, ...prefix, ...newTemplate(template))
+    this.edit({ input, cursor: home.cursor + prefix.length + 1, selection: null, recallIndex: null })
   }
 
   private move(direction: number): void {
@@ -114,7 +157,10 @@ export class Calculator {
   private remove(): void {
     const { input, cursor } = this.store.state.home
     if (cursor === input.length) return
-    this.edit({ input: input.filter((_, index) => index !== cursor), selection: null, recallIndex: null })
+    const span = templateSpan(input, cursor)
+    const cut = span?.start ?? cursor
+    const end = span?.end ?? cursor
+    this.edit({ input: [...input.slice(0, cut), ...input.slice(end + 1)], cursor: cut, selection: null, recallIndex: null })
   }
 
   private clear(): void {
@@ -125,8 +171,13 @@ export class Calculator {
     })
   }
 
-  private selectHistory(direction: number): void {
-    const { transcript, selection } = this.store.state.home
+  private moveVertical(direction: number): void {
+    const { input, cursor, transcript, selection } = this.store.state.home
+    const templatePosition = verticalTemplateMove(input, cursor, direction)
+    if (templatePosition !== undefined) {
+      this.edit({ cursor: templatePosition, insert: false })
+      return
+    }
     const end = transcript.length * 2
     if (!end) return
     const next = Math.max(0, (selection ?? end) + direction)
@@ -142,11 +193,13 @@ export class Calculator {
   }
 
   private submit(): void {
-    const { home, memory } = this.store.state
+    const { home, memory, modes } = this.store.state
     if (home.selection !== null) {
       const selection = home.selection
       const line = home.transcript[Math.floor(selection / 2)]
-      const tokens = selection % 2 === 0 ? line.tokens : numberTokens(line.result)
+      const value = decode(line.result)
+      if (selection % 2 !== 0 && Array.isArray(value)) return
+      const tokens = selection % 2 === 0 ? line.tokens : numberTokens(value as Scalar)
       const input = [...home.input]
       input.splice(home.cursor, 0, ...tokens)
       this.edit({ input, cursor: home.cursor + tokens.length, selection: null, recallIndex: null })
@@ -156,16 +209,22 @@ export class Calculator {
     if (!input) return
     const entries = [...home.entries, [...input]].slice(-HISTORY_LIMIT)
     try {
-      const result = evaluate(input, memory)
+      const result = evaluate(input, memory, modes)
       const variables = result.target ? { ...memory.variables, [result.target]: result.value } : memory.variables
+      const shown = formatAnswer(result.value, modes, result.presentation)
+      const seed = result.seed ?? memory.seed
       this.store.patch({
         home: {
           ...home, entries, input: [], cursor: 0, insert: false, recallIndex: null,
-          transcript: [...home.transcript, { tokens: [...input], result: result.value }].slice(-HISTORY_LIMIT),
+          transcript: [...home.transcript, { tokens: [...input], result: result.value, shown }].slice(-HISTORY_LIMIT),
         },
-        memory: { variables, ans: result.value },
+        memory: {
+          variables, ans: result.value, ...(seed ? { seed } : {}),
+          ...(result.presentation ? { ansPresentation: result.presentation } : {}),
+        },
       })
-    } catch (error) {
+    } catch (cause) {
+      const error = cause instanceof RangeError ? new CalcError('MEMORY', home.cursor) : cause
       if (!(error instanceof CalcError)) throw error
       this.store.patch({
         home: { ...home, entries, input: [...input], recallIndex: null },
@@ -174,7 +233,133 @@ export class Calculator {
     }
   }
 
-  private pressMenu(screen: Exclude<Screen, { kind: 'off' | 'home' }>, id: string): void {
+  private openMenu(group: MenuGroup): void {
+    this.store.patch({ screen: { kind: 'menu', group, tab: 0, selected: 0 } })
+  }
+
+  private pressMathMenu(screen: Extract<Screen, { kind: 'menu' }>, id: string, modifier: Modifier): void {
+    const tabs = menus[screen.group]
+    const items = tabs[screen.tab].items
+    if (id === 'clear') this.quit(screen)
+    else if (id === 'right' || id === 'left') {
+      const next = (screen.tab + (id === 'right' ? 1 : -1) + tabs.length) % tabs.length
+      this.store.patch({ screen: { ...screen, tab: next, selected: 0 } })
+    } else if (id === 'up' || id === 'down') {
+      const direction = id === 'up' ? -1 : 1
+      const step = modifier === 'alpha' || modifier === 'lock' ? 9 : 1
+      const next = step === 1 ? (screen.selected + direction + items.length) % items.length
+        : Math.max(0, Math.min(items.length - 1, screen.selected + direction * step))
+      this.store.patch({ screen: { ...screen, selected: next } })
+    } else {
+      const numeric = modifier === 'alpha' || modifier === 'lock' ? keys.get(id)?.alpha ?? '' : id
+      const item = items[id === 'enter' ? screen.selected : menuIndex(numeric)]
+      if (!item?.token) return
+      const sample = sampler(item.token)
+      if (sample && this.store.state.modes.wizards === 'ON') {
+        this.store.patch({ screen: { kind: 'wizard', ...newWizard(sample) } })
+        return
+      }
+      if (item.token === 'piecewise(' && this.mathPrint) {
+        this.store.patch({ screen: { kind: 'pieces', count: 2 } })
+        return
+      }
+      this.store.patch({ screen: { kind: 'home' } })
+      if (this.mathPrint && item.template) this.insertTemplate(item.template)
+      else this.type(item.token)
+    }
+  }
+
+  private pressPieces(screen: Extract<Screen, { kind: 'pieces' }>, id: string): void {
+    if (id === 'clear') this.quit(screen)
+    else if (id === 'left' || id === 'right') {
+      const count = ((screen.count - 1 + (id === 'right' ? 1 : -1) + 5) % 5) + 1
+      this.store.patch({ screen: { ...screen, count } })
+    } else if (/^[1-5]$/u.test(id)) this.store.patch({ screen: { ...screen, count: Number(id) } })
+    else if (id === 'enter') {
+      this.store.patch({ screen: { kind: 'home' } })
+      this.insertTemplate(('mp:piece' + screen.count) as Template)
+    }
+  }
+
+  private pressProbabilityWizard(screen: Extract<Screen, { kind: 'wizard' }>, id: string, modifier: Modifier): void {
+    const { selected, fields, cursor } = screen
+    const field = fields[selected]
+    if (id === 'up' || id === 'down' || (id === 'enter' && field)) {
+      const direction = id === 'up' ? -1 : 1
+      const next = (selected + direction + fields.length + 1) % (fields.length + 1)
+      this.store.patch({ screen: { ...screen, selected: next, cursor: fields[next]?.length ?? 0 } })
+      return
+    }
+    if (!field) {
+      if (id === 'clear') this.quit(screen)
+      else if (id === 'enter') {
+        const items = [...fields]
+        if (!items.at(-1)?.length) items.pop()
+        if (items.some(value => !value.length)) return
+        const { home } = this.store.state
+        const command = [screen.name + '(', ...items.flatMap((value, index) => index ? [',', ...value] : value), ')']
+        const input = [...home.input]
+        input.splice(home.cursor, 0, ...command)
+        this.store.patch({ screen: { kind: 'home' } })
+        this.edit({ input, cursor: home.cursor + command.length, selection: null, recallIndex: null })
+      }
+      return
+    }
+    if (id === 'left' || id === 'right') {
+      this.store.patch({ screen: { ...screen, cursor: Math.min(field.length, Math.max(0, cursor + (id === 'left' ? -1 : 1))) } })
+      return
+    }
+    const token = modifier === 'second' ? secondTokens[id] :
+      modifier === 'alpha' || modifier === 'lock' ? keys.get(id)?.alpha :
+      isDigit(id) ? id : mainTokens[id]
+    const next = [...field]
+    if (id === 'clear') next.length = 0
+    else if (id === 'delete') next.splice(cursor, 1)
+    else if (isToken(token) && token !== '→') next.splice(cursor, 0, token)
+    else return
+    const updated = [...fields]
+    updated[selected] = next
+    this.store.patch({ screen: { ...screen, fields: updated, cursor: id === 'clear' ? 0 : Math.min(next.length, cursor + (id === 'delete' ? 0 : 1)) } })
+  }
+
+  private openMode(row: number): void {
+    this.store.patch({ screen: { kind: 'mode', row, column: selectedModeColumn(row, this.store.state.modes) } })
+  }
+
+  private pressMode(screen: Extract<Screen, { kind: 'mode' }>, id: string): void {
+    const { modes } = this.store.state
+    const row = modeRows[screen.row]
+    if (id === 'clear') this.quit(screen)
+    else if (id === 'up' || id === 'down') this.openMode((screen.row + (id === 'up' ? -1 : 1) + modeRowCount) % modeRowCount)
+    else if ((id === 'left' || id === 'right') && row) {
+      const next = (screen.column + (id === 'left' ? -1 : 1) + row.choices.length) % row.choices.length
+      this.store.patch({ screen: { ...screen, column: next } })
+    } else if (id === 'enter') {
+      if (row) this.store.patch({ modes: { ...modes, [row.key]: row.choices[screen.column] } })
+      else if (screen.row === modeRows.length) this.store.patch({ screen: { kind: 'clock', ...clockDraft(modes.clock) } })
+    }
+  }
+
+  private pressClock(screen: Extract<Screen, { kind: 'clock' }>, id: string): void {
+    if (id === 'clear') this.openMode(modeRows.length)
+    else if (id === 'enter') {
+      if (screen.selected < clockLabels.length - 1) {
+        this.store.patch({ screen: { ...screen, selected: screen.selected + 1 } })
+        return
+      }
+      const clock = storeClock(screen)
+      if (!clock) this.store.patch({ screen: { ...screen, invalid: true } })
+      else {
+        this.store.patch({ modes: { ...this.store.state.modes, clock } })
+        this.openMode(modeRows.length)
+      }
+    } else {
+      const draft = changeClock(screen, id)
+      if (draft !== screen) this.store.patch({ screen: { kind: 'clock', ...draft } })
+    }
+  }
+
+  private pressSystemMenu(screen: Extract<Screen, { kind: 'mem' | 'reset' | 'error' }>, id: string): void {
     if (id === 'clear') {
       this.quit(screen)
       return
@@ -185,7 +370,7 @@ export class Calculator {
       this.store.patch({ screen: { ...screen, selected: (screen.selected + direction + items.length) % items.length } })
       return
     }
-    const index = id === 'enter' ? screen.selected : isDigit(id) ? Number(id) - 1 : -1
+    const index = id === 'enter' ? screen.selected : menuIndex(id)
     if (index < 0 || index >= items.length) return
     if (screen.kind === 'mem') {
       if (index === 0) this.store.patch({ screen: { kind: 'reset', selected: 0 } })
@@ -224,7 +409,12 @@ export class Calculator {
   }
 }
 
-function numberTokens(value: string): string[] {
+function digits(value: string): string[] {
   const normalized = value.replace('e+', 'e')
   return Array.from(normalized, char => char === '-' ? 'neg' : char === 'e' ? 'EE' : char)
+}
+
+function numberTokens(value: Scalar): string[] {
+  if (value.im.isZero()) return digits(value.re.toString())
+  return ['(', ...digits(value.re.toString()), value.im.isNeg() ? '-' : '+', ...digits(value.im.abs().toString()), 'i', ')']
 }

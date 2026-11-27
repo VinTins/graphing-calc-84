@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { Calculator } from '../src/calculator'
 import { createCalculatorStore } from '../src/calculator-state'
 import { openPersistence, SAVE_DELAY } from '../src/persistence'
+import { SCHEMA_VERSION } from '../src/migrations'
+import { initialModes } from '../src/modes'
 import { StateStore } from '../src/state-store'
 
 const actions = { backup() {}, restore() {}, reset() {} }
@@ -46,7 +48,7 @@ describe('whole-store saves', () => {
     expect(store.state.feature.flag).toBe(false)
     disk.restore(text)
     expect(store.state.feature.flag).toBe(true)
-    expect(JSON.parse(text)).toEqual({ schemaVersion: 1, slices: { feature: { flag: true } } })
+    expect(JSON.parse(text)).toEqual({ schemaVersion: SCHEMA_VERSION, slices: { feature: { flag: true } } })
     expect(await disk.flush()).toBe(true)
     disk.close()
   })
@@ -57,7 +59,9 @@ describe('whole-store saves', () => {
     const calculator = new Calculator(source, actions, () => undefined)
     for (const key of ['8', 'store', 'alpha', 'math', 'enter', '2', 'add', 'left']) calculator.press(key)
     const expected = source.snapshot()
-    const oldBackup = JSON.stringify({ schemaVersion: 0, ...expected.slices })
+    const { modes: _modes, ...legacySlices } = expected.slices
+    const oldBackup = JSON.stringify({ schemaVersion: 0, ...legacySlices })
+    expected.slices.modes = initialModes('CLASSIC')
 
     const store = createCalculatorStore()
     const disk = await openPersistence(store, { name })
@@ -127,17 +131,49 @@ describe('whole-store saves', () => {
     const calculator = new Calculator(store, actions, () => undefined)
     for (const key of ['7', 'store', 'alpha', 'math', 'enter', '3', 'multiply', '2', 'left']) calculator.press(key)
     const expected = store.snapshot()
-    const old = { schemaVersion: 0, ...expected.slices, formerFeature: { tokens: ['A', '5'] } }
+    const { modes: _modes, ...legacySlices } = expected.slices
+    const old = { schemaVersion: 0, ...legacySlices, formerFeature: { tokens: ['A', '5'] } }
+    expected.slices.modes = initialModes('CLASSIC')
     const raw = await openDB(name, 1, { upgrade: db => db.createObjectStore('data') })
     await raw.put('data', old, 'snapshot')
 
     const upgraded = createCalculatorStore()
     const disk = await openPersistence(upgraded, { name })
-    expect(upgraded.state).toEqual(store.state)
+    expect(upgraded.state).toEqual({ ...store.state, modes: initialModes('CLASSIC') })
     expect(await disk.flush()).toBe(true)
     expect(await raw.get('data', 'snapshot')).toEqual({
       ...expected, slices: { ...expected.slices, formerFeature: old.formerFeature },
     })
+    disk.close()
+    raw.close()
+  })
+
+  it('migrates M1 schema 1 without altering calculator data and saves new MODE values', async () => {
+    const name = databaseName()
+    const previous = {
+      schemaVersion: 1,
+      slices: {
+        home: {
+          input: ['1', '2', '+'], cursor: 2, insert: true, entries: [['5', '→', 'A']],
+          transcript: [{ tokens: ['5', '→', 'A'], result: '5' }], recallIndex: null, selection: null,
+        },
+        memory: { ans: '5', variables: { A: '5' } },
+        screen: { kind: 'home' },
+      },
+    }
+    const raw = await openDB(name, 1, { upgrade: db => db.createObjectStore('data') })
+    await raw.put('data', previous, 'snapshot')
+    const store = createCalculatorStore()
+    const disk = await openPersistence(store, { name })
+    expect(store.snapshot()).toEqual({
+      schemaVersion: SCHEMA_VERSION,
+      slices: { ...previous.slices, modes: initialModes('CLASSIC') },
+    })
+    store.patch({ modes: { ...store.state.modes, angle: 'DEGREE', entry: 'MATHPRINT', complex: 'a+bi' } })
+    expect(await disk.flush()).toBe(true)
+    const restored = createCalculatorStore()
+    restored.restore(await raw.get('data', 'snapshot'))
+    expect(restored.state).toEqual(store.state)
     disk.close()
     raw.close()
   })
