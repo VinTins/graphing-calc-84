@@ -10,10 +10,17 @@ export const one = new D(1)
 export const real = (re: Decimal.Value): Scalar => ({ re: new D(re), im: zero })
 
 export interface Scalar { re: Decimal; im: Decimal }
-export type Value = Scalar | Scalar[]
+export interface Matrix { kind:'matrix'; rows:Decimal[][] }
+export type SavedMatrix = string[][]
+export type Value = Scalar | Scalar[] | Matrix
+export const MATRIX_LIMIT = 99
+export const isMatrix = (value:Value|undefined):value is Matrix =>
+  value!==undefined&&!Array.isArray(value)&&'kind' in value&&value.kind==='matrix'
+export const matrix=(rows:Decimal[][]):Matrix=>({kind:'matrix',rows})
+export const matrixStrings=(value:Matrix):SavedMatrix=>value.rows.map(row=>row.map(String))
 
 export function scalar(value: Value, at: number): Scalar {
-  if (Array.isArray(value)) throw new CalcError('DATA TYPE', at)
+  if (Array.isArray(value)||isMatrix(value)) throw new CalcError('DATA TYPE', at)
   return value
 }
 
@@ -51,6 +58,7 @@ export function div(x: Scalar, y: Scalar, at: number): Scalar {
 }
 
 export function binary(x: Value, y: Value, at: number, fn: (a: Scalar, b: Scalar) => Scalar): Value {
+  if (isMatrix(x)||isMatrix(y)) throw new CalcError('DATA TYPE',at)
   if (Array.isArray(x) && Array.isArray(y)) {
     if (x.length !== y.length) throw new CalcError('DIM MISMATCH', at)
     return x.map((item, index) => fn(item, y[index]))
@@ -59,9 +67,17 @@ export function binary(x: Value, y: Value, at: number, fn: (a: Scalar, b: Scalar
   if (Array.isArray(y)) return y.map(item => fn(x, item))
   return fn(x, y)
 }
-export const unary = (x: Value, fn: (n: Scalar) => Scalar): Value => Array.isArray(x) ? x.map(fn) : fn(x)
+export const unary = (x: Value, fn: (n: Scalar) => Scalar, at=0): Value =>
+  Array.isArray(x) ? x.map(fn) : fn(scalar(x,at))
 
 export function checked(value: Value, at: number): Value {
+  if(isMatrix(value)) {
+    for(const row of value.rows) for(const cell of row) {
+      if(cell.isNaN())throw new CalcError('DOMAIN',at)
+      if(!cell.isFinite())throw new CalcError('OVERFLOW',at)
+    }
+    return value
+  }
   for (const item of Array.isArray(value) ? value : [value]) {
     if (item.re.isNaN() || item.im.isNaN()) throw new CalcError('DOMAIN', at)
     if (!item.re.isFinite() || !item.im.isFinite()) throw new CalcError('OVERFLOW', at)
@@ -172,6 +188,7 @@ export function inverseTrig(name: string, x: Scalar, modes: Modes, at: number): 
 const savedDecimal = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/u
 
 export function encode(value: Value): string {
+  if (isMatrix(value)) return JSON.stringify(matrixStrings(value))
   if (Array.isArray(value)) return JSON.stringify(value.map(encode))
   const re = value.re.toString()
   return value.im.isZero() ? re : re + ';' + value.im.toString()
@@ -180,6 +197,7 @@ export function encode(value: Value): string {
 export function decode(value: string): Value {
   if (value.startsWith('[')) {
     const items: unknown = JSON.parse(value)
+    if(Array.isArray(items)&&Array.isArray(items[0]))return readMatrix(items)
     if (!Array.isArray(items) || !items.length || items.length > 999) throw new Error('Invalid numeric list.')
     return items.map(item => {
       if (typeof item !== 'string' || item.startsWith('[')) throw new Error('Invalid list value.')
@@ -187,6 +205,22 @@ export function decode(value: string): Value {
     })
   }
   return decodeScalar(value)
+}
+
+export function readMatrix(items:unknown):Matrix {
+  if(!Array.isArray(items)||!items.length||items.length>MATRIX_LIMIT||!Array.isArray(items[0]))
+    throw new Error('Invalid saved matrix.')
+  const columns=items[0].length
+  if(columns<1||columns>MATRIX_LIMIT)throw new Error('Invalid saved matrix dimensions.')
+  return matrix(items.map(row=>{
+    if(!Array.isArray(row)||row.length!==columns)throw new Error('Invalid saved matrix row.')
+    return row.map(cell=>{
+      if(typeof cell!=='string'||!savedDecimal.test(cell))throw new Error('Invalid saved matrix element.')
+      const n=new D(cell)
+      if(!n.isFinite())throw new Error('Invalid saved matrix number.')
+      return n
+    })
+  }))
 }
 
 function decodeScalar(value: string): Scalar {

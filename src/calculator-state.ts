@@ -1,6 +1,7 @@
 import { graphSlice } from './graph-state'
 import { clockLabels, type ClockDraft } from './clock'
 import { errorNames, type ErrorName } from './errors'
+import { matrixSlice } from './matrix-state'
 import { presentationStyles, type Presentation } from './format'
 import { menus, type MenuGroup } from './menus'
 import { record } from './migrations'
@@ -9,6 +10,7 @@ import { isSavedNumber } from './numbers'
 import { probabilityFields, type ProbabilityWizard, type SampleFunction } from './probability-wizard'
 import { StateStore, type Slice } from './state-store'
 import { statsSlice } from './stats-state'
+import { solverSlice } from './solver-state'
 import { validStructures } from './templates'
 import { isToken, isVariable } from './tokens'
 
@@ -44,9 +46,11 @@ export type Screen =
   | { kind: 'off' }
   | { kind: 'graph' }
   | { kind: 'stats' }
+  | { kind: 'matrix' }
+  | { kind: 'solver' }
   | { kind: 'mem' | 'reset'; selected: number }
-  | { kind: 'error'; code: ErrorName; at: number; selected: number; fromGraph?: boolean; fromStats?: boolean }
-  | { kind: 'menu'; group: MenuGroup; tab: number; selected: number; fromGraph?: boolean }
+  | { kind: 'error'; code: ErrorName; at: number; selected: number; fromGraph?: boolean; fromStats?: boolean; fromMatrix?: boolean; fromSolver?:boolean }
+  | { kind: 'menu'; group: MenuGroup; tab: number; selected: number; fromGraph?: boolean; fromStats?:boolean }
   | { kind: 'mode'; row: number; column: number }
   | ({ kind: 'clock' } & ClockDraft)
   | { kind: 'pieces'; count: number }
@@ -141,7 +145,7 @@ const screen: Slice<Screen> = {
   initial: () => ({ kind: 'home' }),
   read(value) {
     const data = record(value)
-    if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph' || data.kind === 'stats') return { kind: data.kind }
+    if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph' || data.kind === 'stats' || data.kind==='matrix'||data.kind==='solver') return { kind: data.kind }
     if (data.kind === 'mem' || data.kind === 'reset') {
       return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 2 : 1) }
     }
@@ -150,12 +154,15 @@ const screen: Slice<Screen> = {
         kind: 'error', code: data.code as ErrorName,
         at: index(data.at, Number.MAX_SAFE_INTEGER), selected: index(data.selected, 1),
         ...(data.fromGraph === true ? {fromGraph:true} : {}), ...(data.fromStats === true ? {fromStats:true} : {}),
+        ...(data.fromMatrix===true?{fromMatrix:true}:{}),
+        ...(data.fromSolver===true?{fromSolver:true}:{}),
       }
     }
     if (data.kind === 'menu' && typeof data.group === 'string' && Object.hasOwn(menus, data.group)) {
       const group = data.group as MenuGroup
       const tab = index(data.tab, menus[group].length - 1)
-      return { kind: 'menu', group, tab, selected: index(data.selected, group==='list'&&tab===0?998:menus[group][tab].items.length - 1), ...(data.fromGraph === true ? { fromGraph: true } : {}) }
+      return { kind: 'menu', group, tab, selected: index(data.selected, group==='list'&&tab===0?998:menus[group][tab].items.length - 1),
+        ...(data.fromGraph===true?{fromGraph:true}:{}),...(data.fromStats===true?{fromStats:true}:{}) }
     }
     if (data.kind === 'mode') {
       const row = index(data.row, modeRowCount - 1)
@@ -206,7 +213,7 @@ function index(value: unknown, maximum: number): number {
   return value
 }
 
-const slices = { home, memory, modes, screen, graph: graphSlice, stats: statsSlice }
+const slices = { home, memory, modes, screen, graph: graphSlice, stats: statsSlice, matrix:matrixSlice,solver:solverSlice }
 
 export type CalculatorStore = StateStore<typeof slices>
 export const createCalculatorStore = (): CalculatorStore => new StateStore(slices)

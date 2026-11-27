@@ -4,9 +4,11 @@ export { record } from './state-values'
 
 import { initialModes } from './modes'
 import { initialStats } from './stats-state'
+import { initialMatrices } from './matrix-state'
+import { initialSolver } from './solver-state'
 import { isTemplate } from './templates'
 
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 export interface SavedState {
   schemaVersion: number
@@ -48,6 +50,16 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
   },
   5(previous) {
     return {schemaVersion:6,slices:{...record(previous.slices),stats:initialStats()}}
+  },
+  6(previous) {
+    const slices=record(previous.slices)
+    const stats=record(slices.stats)
+    const view=record(stats.view)
+    const fields=view.fields
+    // Preserve an unfinished M4 chi-square test with list data when the matrix fields are added.
+    const nextView=view.panel==='form'&&view.command==='χ²-Test'&&Array.isArray(fields)&&fields.length===4
+      ?{...view,fields:[fields[0],['[B]'],...fields.slice(1)]}:view
+    return {schemaVersion:7,slices:{...slices,stats:{...stats,view:nextView},matrix:initialMatrices(),solver:initialSolver()}}
   },
 }
 

@@ -9,16 +9,13 @@ function setup() {
   return { store, notice, press: (...ids: string[]) => ids.forEach(id => calculator.press(id)) }
 }
 
-describe('deferred keys and menus', () => {
+describe('deferred keys', () => {
   it.each([
-    [['second', 'inverse'], 5],
     [['program'], 6],
     [['vars'], 7],
-    [['second', 'multiply'], 5],
+    [['second', 'store'], 7],
     [['second', '0'], 6],
     [['second', 'program'], 7],
-    [['alpha', 'enter'], 5],
-    [['second', 'alpha', 'enter'], 5],
   ] as const)('shows the milestone for %j and keeps the current calculation', (keys, milestone) => {
     const { store, notice, press } = setup()
     press('1', 'add')
@@ -26,17 +23,6 @@ describe('deferred keys and menus', () => {
     press(...keys)
     expect(notice).toHaveBeenCalledExactlyOnceWith('NOT YET AVAILABLE – coming in M' + milestone)
     expect(store.snapshot()).toEqual(before)
-  })
-
-  it.each([
-    [['math', 'alpha', 'program'], 'math', 5],
-    [['alpha', 'zoom', '1'], 'mtrx', 5],
-  ] as const)('shows the milestone for deferred menu items with %j', (keys, group, milestone) => {
-    const { store, notice, press } = setup()
-    press('3', ...keys)
-    expect(notice).toHaveBeenCalledExactlyOnceWith('NOT YET AVAILABLE – coming in M' + milestone)
-    expect(store.state.home.input).toEqual(['3'])
-    expect(store.state.screen).toMatchObject({ kind: 'menu', group })
   })
 
   it('keeps supported math and modifier actions available', () => {

@@ -11,6 +11,7 @@ import {
 } from './graph-state'
 import { expressionRows } from './mathprint-layout'
 import { menuLabel } from './menus'
+import type { MatrixValues } from './matrix-state'
 import type { Modes } from './modes'
 import { angle, D, asReal, real } from './numbers'
 import { buildStatPlot, plotIndices, type PlotSeries } from './stat-plots'
@@ -33,6 +34,7 @@ interface PlotCache {
   modes: Modes
   memory: MemoryState
   stats: StatsState
+  matrices:MatrixValues
   width: number
   points: Map<number,(Point|undefined)[]>
   statPlots: PlotSeries[]
@@ -64,10 +66,10 @@ export class GraphDisplay {
 
   constructor(private readonly ctx:CanvasRenderingContext2D, private readonly measure:(text:string,size:number)=>number) {}
 
-  paint(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState): void {
+  paint(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues): void {
     const panel=graph.view.panel
-    if (panel==='plot') this.plot(graph,modes,memory,stats)
-    else if (panel==='table'&&modes.split==='GRAPH-TABLE') this.plot(graph,modes,memory,stats,'table')
+    if (panel==='plot') this.plot(graph,modes,memory,stats,matrices)
+    else if (panel==='table'&&modes.split==='GRAPH-TABLE') this.plot(graph,modes,memory,stats,matrices,'table')
     else {
       const titles={equations:'Y=   '+modes.graph,window:'WINDOW',zoom:'ZOOM   MEMORY',
         format:'FORMAT',tableSetup:'TBLSET',table:'TABLE',calc:'CALCULATE',factors:'ZOOM FACTORS',styles:'GRAPH STYLE',tools:'GRAPH TOOLS'}
@@ -77,13 +79,13 @@ export class GraphDisplay {
       else if (panel==='calc') this.menu(graph.view.row,calcForMode[modes.graph])
       else if (panel==='tools') this.menu(graph.view.row,plotTools)
       else if (panel==='format') this.format(graph,modes)
-      else if (panel==='table') this.table(graph,modes,memory,stats,{left:12,top:43,width:296,height:188})
+      else if (panel==='table') this.table(graph,modes,memory,stats,matrices,{left:12,top:43,width:296,height:188})
       else this.form(graph,modes,panel)
     }
   }
 
-  paintHorizontalHome(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,topActive:boolean): void {
-    this.plot(graph,modes,memory,stats,topActive?'graph':'home')
+  paintHorizontalHome(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,topActive:boolean): void {
+    this.plot(graph,modes,memory,stats,matrices,topActive?'graph':'home')
     this.label('HOME',15,HORIZONTAL_HOME_TOP-3,{size:10,color:topActive?muted:accent,bold:true})
     this.ctx.fillStyle='#305052'
     this.ctx.fillRect(15,HORIZONTAL_HOME_TOP,290,1)
@@ -211,18 +213,18 @@ export class GraphDisplay {
     })
   }
 
-  private sample(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,width:number): PlotCache {
+  private sample(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,width:number): PlotCache {
     const cached=this.cache
     if (cached?.equations===graph.equations&&cached.windows===graph.windows&&cached.format===graph.format&&
-        cached.modes===modes&&cached.memory===memory&&cached.stats===stats&&cached.width===width) return cached
-    const engine=new GraphMath(graph,modes,memory,stats)
+        cached.modes===modes&&cached.memory===memory&&cached.stats===stats&&cached.matrices===matrices&&cached.width===width) return cached
+    const engine=new GraphMath(graph,modes,{...memory,matrices},stats)
     const points=new Map(engine.curves().map(curve=>[curve,engine.sample(curve,width)]))
     const statPlots=plotIndices(stats).flatMap(index=>{
       try {return [buildStatPlot(stats,index,engine.window)]}
       catch(error) {if(error instanceof CalcError)return [];throw error}
     })
     const density=this.sampleDensity(stats,engine,width)
-    this.cache={equations:graph.equations,windows:graph.windows,format:graph.format,modes,memory,stats,width,points,statPlots,density,started:Date.now()}
+    this.cache={equations:graph.equations,windows:graph.windows,format:graph.format,modes,memory,stats,matrices,width,points,statPlots,density,started:Date.now()}
     return this.cache
   }
 
@@ -244,8 +246,8 @@ export class GraphDisplay {
     catch {return undefined}
   }
 
-  private table(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,area:Frame,layout:'full'|'focused'|'follows'='full'): void {
-    const engine=new GraphMath(graph,modes,memory,stats)
+  private table(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,area:Frame,layout:'full'|'focused'|'follows'='full'): void {
+    const engine=new GraphMath(graph,modes,{...memory,matrices},stats)
     const all=engine.columns()
     const {view,table}=graph
     const column=Math.min(view.column,all.length)
@@ -289,7 +291,7 @@ export class GraphDisplay {
     }
   }
 
-  private plot(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,focus:'graph'|'table'|'home'='graph'): void {
+  private plot(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,focus:'graph'|'table'|'home'='graph'): void {
     const {format}=graph
     const plot=focus==='table'?null:graph.plot
     const title=focus==='table'?'TABLE':plot?.intent==='trace'?'TRACE':plot?.operation?'CALC':'GRAPH'
@@ -338,7 +340,7 @@ export class GraphDisplay {
       this.line(px(low),py(low),px(high),py(high))
     }
 
-    const {points,statPlots,density,started}=this.sample(graph,modes,memory,stats,frame.width)
+    const {points,statPlots,density,started}=this.sample(graph,modes,memory,stats,matrices,frame.width)
     let animated=0
     for (const [curve,series] of points) {
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,curve)]
@@ -411,7 +413,7 @@ export class GraphDisplay {
     ctx.lineWidth=1
     ctx.strokeRect(frame.left,frame.top,frame.width,frame.height)
 
-    if (split) this.table(graph,modes,memory,stats,{left:167,top:43,width:138,height:177},focus==='table'?'focused':'follows')
+    if (split) this.table(graph,modes,memory,stats,matrices,{left:167,top:43,width:138,height:177},focus==='table'?'focused':'follows')
 
     if (!plot) return
     const prompt=graphPrompt(plot,modes.graph)
@@ -419,7 +421,7 @@ export class GraphDisplay {
       const series=statPlots.find(item=>item.index===plot.curve-10)
       if(series) this.label('Plot'+(series.index+1)+' '+series.plot.type,18,42,{size:10,color:accent,max:split?142:290})
     } else if (format.expressions==='ExprOn'&&plot.visible&&points.size) {
-      const name=new GraphMath(graph,modes,memory,stats).label(plot.curve)
+      const name=new GraphMath(graph,modes,{...memory,matrices},stats).label(plot.curve)
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,plot.curve)]
       this.label(name+'='+inputText(equation?.tokens??[]),18,42,{size:10,color:accent,max:split?142:290})
     }

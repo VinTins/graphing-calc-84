@@ -49,8 +49,8 @@ export class GraphController {
   private get window(): WindowValues { return activeWindow(this.state,this.store.state.modes) }
   private get view(): GraphView { return this.state.view }
   private get engine(): GraphMath {
-    const {modes,memory,stats}=this.store.state
-    return new GraphMath(this.state,modes,memory,stats)
+    const {modes,memory,stats,matrix}=this.store.state
+    return new GraphMath(this.state,modes,{...memory,matrices:matrix.values},stats)
   }
 
   private traces(engine:GraphMath):number[] {
@@ -125,6 +125,19 @@ export class GraphController {
       else if (this.view.panel==='table' && (this.state.table.independent!=='Ask' || this.view.column!==0)) return
       else this.editDraft(item)
     } catch (error) { this.fail(error) }
+  }
+
+  insertTokens(tokens:readonly string[]):void {
+    if(this.view.panel==='equations') {
+      const {row,cursor}=this.view
+      const input=[...this.state.equations[this.mode][row].tokens]
+      input.splice(cursor,0,...tokens)
+      this.changeEquation(row,input,cursor+tokens.length)
+    } else {
+      const input=[...this.view.draft??[]],cursor=this.view.cursor
+      input.splice(cursor,0,...tokens)
+      this.editView({draft:input,cursor:cursor+tokens.length})
+    }
   }
 
   press(id:string, modifier:Modifier): void {
@@ -352,8 +365,8 @@ export class GraphController {
   private showPlot(intent:PlotState['intent'], window?:WindowValues): void {
     if (this.store.state.screen.kind==='graph' && this.isForm(this.view.panel)) this.commitForm()
     const graph=window ? {...this.state,windows:{...this.state.windows,[this.mode]:window}} : this.state
-    const {modes,memory,stats}=this.store.state
-    const engine=new GraphMath(graph,modes,memory,stats)
+    const {modes,memory,stats,matrix}=this.store.state
+    const engine=new GraphMath(graph,modes,{...memory,matrices:matrix.values},stats)
     engine.validateWindow()
     const p=engine.initialParameter()
     const curves=engine.curves()

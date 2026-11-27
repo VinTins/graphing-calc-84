@@ -1,6 +1,7 @@
 import { END, FIELD, isTemplate, templates } from './templates'
 import { distributionCommands } from './distributions'
 import { statLabels } from './stat-catalog'
+import { isMatrixName, matrixCommands, matrixTranspose } from './matrix-catalog'
 
 type Variable = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z' | 'θ'
 type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
@@ -8,7 +9,7 @@ type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
 const variable = /^[A-Zθ]$/u
 const digit = /^[0-9]$/u
 const listName = /^(?:L[1-6]|∟[A-Z][A-Z0-9]{0,4})$/u
-const reference = /^(?:[XY][1-6]T|Y[0-9]|r[1-6]|\[[A-J]\])$/u
+const reference = /^(?:[XY][1-6]T|Y[0-9]|r[1-6])$/u
 export const isListName = (token:string|undefined): boolean => token!==undefined&&listName.test(token)
 
 export const isVariable = (token: string | undefined): token is Variable =>
@@ -16,7 +17,7 @@ export const isVariable = (token: string | undefined): token is Variable =>
 export const isDigit = (token: string | undefined): token is Digit =>
   token !== undefined && digit.test(token)
 export const isReference = (token: string | undefined): boolean =>
-  token !== undefined && (reference.test(token)||isListName(token))
+  token !== undefined && (reference.test(token)||isListName(token)||isMatrixName(token))
 
 export const functionNames = [
   '√', '∛', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'log', 'ln', 'exp', '10^',
@@ -33,7 +34,7 @@ const symbols = new Set([
   'n', 'u', 'v', 'w', 'rand', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar','∟','LEFT','CENTER','RIGHT',
   '=', '≠', '>', '≥', '<', '≤', 'and', 'or', 'xor', 'not(',
   '°', '′', 'rad', '►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS',
-  END, FIELD, ...statLabels, ...functionNames.map(name => name + '('),
+  END, FIELD, matrixTranspose, ...matrixCommands, 'List►matr(', 'Matr►list(', ...statLabels, ...functionNames.map(name => name + '('),
 ])
 
 export function isToken(token: unknown): token is string {

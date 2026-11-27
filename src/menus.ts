@@ -1,5 +1,6 @@
 import type { DeferredMilestone } from './availability'
 import type { Template } from './templates'
+import { listToMatrix, matrixCommands, matrixNames, matrixToList } from './matrix-catalog'
 import { distributionCommands, shadeKind } from './distributions'
 import { baseLists } from './stats-state'
 
@@ -7,6 +8,7 @@ export interface MenuItem {
   label: string
   token?: string
   template?: Template
+  action?:'solver'
   milestone?: DeferredMilestone
 }
 interface Tab { title: string; items: readonly MenuItem[] }
@@ -28,8 +30,6 @@ const sum = template('Σ(', 'mp:sum', 'Σ(')
 const log = template('logBASE(', 'mp:log', 'logBASE(')
 
 const fracTab = { title: 'FRAC', items: [fraction, mixed, toggle, mixedToggle] }
-const references = (milestone: DeferredMilestone, labels: string[]): MenuItem[] =>
-  labels.map(label => ({ label, milestone }))
 
 export const menus = {
   math: [
@@ -37,7 +37,7 @@ export const menus = {
       title: 'MATH',
       items: [
         ...names('►Frac', '►Dec', '³', '∛('), nth, ...names('fMin(', 'fMax('),
-        derive, integrate, sum, log, token('piecewise('), { label: 'Numeric Solver…', milestone: 5 },
+        derive, integrate, sum, log, token('piecewise('), { label: 'Numeric Solver…', action:'solver' },
       ],
     },
     {
@@ -62,7 +62,9 @@ export const menus = {
   func: [{ title: 'FUNC', items: [
     abs, derive, integrate, sum, template('√(', 'mp:sqrt', '√('), nth, log, ...names('nPr', 'nCr', '!'),
   ] }],
-  mtrx: [{ title: 'MTRX', items: references(5, Array.from('ABCDEFGHIJ', name => '[' + name + ']')) }],
+  mtrx: [{title:'NAMES',items:names(...matrixNames)},
+    {title:'MATH',items:names(...matrixCommands)},
+    {title:'EDIT',items:names(...matrixNames)}],
   yvar: [{ title: 'YVAR', items: names(...Array.from('1234567890', number => 'Y' + number)) }],
   ypar: [{ title:'YVAR', items:names(...Array.from('123456', i=>['X'+i+'T','Y'+i+'T']).flat()) }],
   ypolar: [{ title:'YVAR', items:names(...Array.from('123456',i=>'r'+i)) }],
@@ -70,7 +72,7 @@ export const menus = {
   list:[
     {title:'NAMES',items:names(...baseLists)},
     {title:'OPS',items:[...names('SortA(','SortD(','dim(','Fill(','seq(','cumSum(','ΔList(','Select(','augment('),
-      ...references(5,['List►Matr(','Matr►List(']),token('∟')]},
+      ...names(listToMatrix,matrixToList,'∟')]},
     {title:'MATH',items:names('min(','max(','mean(','median(','sum(','prod(','stdDev(','variance(')},
   ],
   distr:[

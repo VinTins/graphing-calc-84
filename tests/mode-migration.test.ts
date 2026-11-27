@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { initialGraph } from '../src/graph-state'
+import { initialMatrices } from '../src/matrix-state'
 import { initialStats } from '../src/stats-state'
+import { initialSolver } from '../src/solver-state'
 import { Calculator } from '../src/calculator'
 import { createCalculatorStore } from '../src/calculator-state'
 import { migrateSavedState, SCHEMA_VERSION } from '../src/migrations'
@@ -30,6 +32,8 @@ describe('entry mode migrations', () => {
       ...previous.slices,
       graph: initialGraph(),
       stats: initialStats(),
+      matrix: initialMatrices(),
+      solver: initialSolver(),
       modes: { ...previous.slices.modes, entry: 'MATHPRINT', entryExplicit: false },
     })
     expect(previous.slices.modes.entry).toBe('CLASSIC')

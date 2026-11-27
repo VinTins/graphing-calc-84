@@ -1,5 +1,4 @@
 import type Decimal from 'decimal.js'
-import type { MemoryState } from './calculator-state'
 import { CalcError } from './errors'
 import {
   activeWindow, curveName, enabledCurves, equationLabels, parameterName, rowForCurve, standardWindow,
@@ -35,10 +34,10 @@ export class GraphMath {
   private readonly lastTerm = new Map<number, number>()
   private readonly memory:MathMemory
 
-  constructor(readonly graph: GraphState, readonly modes: Modes, memory: MemoryState, stats?:StatsState) {
+  constructor(readonly graph: GraphState, readonly modes: Modes, memory: MathMemory, stats?:StatsState) {
     this.mode = modes.graph
     this.window = activeWindow(graph,modes)
-    this.memory={...memory,lists:stats?.lists}
+    this.memory={...memory,lists:stats?.lists??memory.lists}
   }
 
   curves(): number[] {
@@ -98,7 +97,11 @@ export class GraphMath {
     return asReal(this.evaluateValue(tokens),0)
   }
 
-  evaluateValue(tokens:readonly string[]):Value {return decode(evaluate(tokens,this.memory,this.modes,this.reference).value)}
+  evaluateValue(tokens:readonly string[]):Value {
+    const result=evaluate(tokens,this.memory,this.modes,this.reference)
+    if(result.done)throw new CalcError('DATA TYPE',0)
+    return decode(result.value)
+  }
 
   /** Resolve graph variables from numeric expressions and from the equation editor. */
   reference = (name: string, input: Decimal): Value | undefined => {
@@ -121,7 +124,9 @@ export class GraphMath {
     this.active.add(key)
     const locals = { ...this.memory, variables:{ ...this.memory.variables, [parameterName[mode]]:p.toString() } }
     try {
-      return decode(evaluate(tokens,locals,this.modes,this.reference).value)
+      const result=evaluate(tokens,locals,this.modes,this.reference)
+      if(result.done)throw new CalcError('DATA TYPE',0)
+      return decode(result.value)
     } catch (cause) {
       if (cause instanceof EquationError) throw cause
       if (cause instanceof CalcError) throw new EquationError(cause,mode,row)

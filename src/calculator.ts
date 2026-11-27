@@ -6,11 +6,15 @@ import { formatAnswer } from './format'
 import { keys } from './keys'
 import { GraphController } from './graph-controller'
 import { GraphMath } from './graph-math'
+import { isMatrixName, matrixTranspose } from './matrix-catalog'
+import { MatrixController } from './matrix-controller'
+import { matrixLiteral } from './matrix-state'
 import { evaluate } from './math'
 import { menus, itemsForMenu, menuIndex, type MenuGroup } from './menus'
 import { modeRowCount, modeRows, selectedModeColumn } from './modes'
-import { decode, type Scalar, type Value } from './numbers'
+import { decode, isMatrix, type Scalar, type Value } from './numbers'
 import { newWizard, sampler } from './probability-wizard'
+import { SolverController } from './solver-controller'
 import { StatsController } from './stats-controller'
 import { isStructure, newTemplate, templateSpan, verticalTemplateMove, type Template } from './templates'
 import { isDigit, isToken } from './tokens'
@@ -38,11 +42,12 @@ const secondTokens: Readonly<Record<string, string>> = {
   square: '√(', power: 'π', comma: 'EE', open: '{', close: '}', divide: 'e',
   negate: 'Ans', decimal: 'i', sin: 'asin(', cos: 'acos(', tan: 'atan(',
   log: '10^(', ln: 'exp(', '7':'u', '8':'v', '9':'w', '1':'L1','2':'L2','3':'L3','4':'L4','5':'L5','6':'L6',
+  multiply:'[',subtract:']',
 }
 const joinsAns = new Set([
   '+', '-', '×', '÷', '^', '²', '³', '⁻¹', '!', 'nPr', 'nCr', 'nthRoot', 'fractionBar', 'mixedBar',
   '►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS', '°', '′', 'rad',
-  '=', '≠', '>', '≥', '<', '≤', 'and', 'or', 'xor',
+  '=', '≠', '>', '≥', '<', '≤', 'and', 'or', 'xor', matrixTranspose,
 ])
 const shortcutKeys: Readonly<Record<string, MenuGroup>> = {
   'y-equations': 'frac', window: 'func', zoom: 'mtrx', trace: 'yvar',
@@ -53,6 +58,8 @@ export class Calculator {
   modifier: Modifier = 'normal'
   private readonly graph: GraphController
   private readonly stats: StatsController
+  private readonly matrices:MatrixController
+  private readonly solver:SolverController
 
   constructor(
     readonly store: CalculatorStore,
@@ -63,6 +70,11 @@ export class Calculator {
     const key=(id:string,modifier:Modifier)=>this.graphKey(id,modifier)
     this.graph = new GraphController(store,key,notice)
     this.stats = new StatsController(store,key,token=>this.type(token),curve=>this.graph.drawTestCurve(curve))
+    this.solver=new SolverController(store,key)
+    this.matrices=new MatrixController(store,key,(origin,tokens,execute)=>{
+      if(origin==='graph')this.graph.insertTokens(tokens)
+      else {this.pasteTokens(tokens);if(execute)this.submit()}
+    })
   }
 
   clearModifier(): void {
@@ -89,11 +101,18 @@ export class Calculator {
       else if (modifier === 'second' && id === 'on') this.store.patch({ screen: { kind: 'off' } })
       else if (modifier === 'second' && id === 'mode') this.quit(screen)
       else if (modifier === 'normal' && id === 'mode') this.openMode(1)
+      else if(modifier==='second'&&id==='inverse')this.openMenu('mtrx',screen.kind==='graph',screen.kind==='stats')
+      else if(screen.kind==='solver'&&((modifier==='normal'&&id==='graph')||(modifier==='alpha'&&id==='enter')||(modifier==='lock'&&id==='enter'))) {
+        this.modifier='normal'
+        this.solver.press(id,modifier)
+      }
       else if (this.stats.shortcut(id,modifier)) { /* The statistics controller opened its menu. */ }
       else if (this.graph.shortcut(id, modifier, screen)) { /* The graph controller handled the shortcut. */ }
       else if (screen.kind === 'graph') {
         if (!this.graph.acceptsMenu() || !this.graphMenu(id, modifier)) this.graph.press(id, modifier)
-      } else if (screen.kind === 'stats') this.stats.press(id,modifier)
+      } else if(screen.kind==='matrix')this.matrices.press(id,modifier)
+      else if(screen.kind==='solver')this.solver.press(id,modifier)
+      else if (screen.kind === 'stats') this.stats.press(id,modifier)
       else if (screen.kind === 'home') this.pressHome(id, modifier)
       else if (screen.kind === 'mode') this.pressMode(screen, id)
       else if (screen.kind === 'clock') this.pressClock(screen, id)
@@ -125,9 +144,11 @@ export class Calculator {
       return
     }
     if (modifier === 'alpha' || modifier === 'lock') {
+      if(id==='enter') {this.modifier='normal';this.solver.open();return}
       const shortcut = shortcutKeys[id]
       if (shortcut) {
-        if (shortcut !== 'mtrx' || this.mathPrint) this.openMenu(this.currentYvars(shortcut))
+        if(shortcut==='mtrx'&&this.mathPrint)this.matrices.openQuick('home')
+        else if(shortcut!=='mtrx') this.openMenu(this.currentYvars(shortcut))
         else this.notice('MTRX shortcut requires MathPrint.')
         return
       }
@@ -158,6 +179,13 @@ export class Calculator {
     if (input.length === 0 && joinsAns.has(token)) input[cursor++] = 'Ans'
     input.splice(cursor, home.insert || isStructure(input[cursor]) ? 0 : 1, token)
     this.edit({ input, cursor: cursor + 1, selection: null, recallIndex: null })
+  }
+
+  private pasteTokens(tokens:readonly string[]):void {
+    const {home}=this.store.state
+    const input=[...home.input]
+    input.splice(home.cursor,0,...tokens)
+    this.edit({input,cursor:home.cursor+tokens.length,selection:null,recallIndex:null})
   }
 
   private insertTemplate(template: Template, base: string[] = []): void {
@@ -231,12 +259,12 @@ export class Calculator {
   }
 
   private submit(): void {
-    const { home, memory, modes, stats, graph } = this.store.state
+    const { home, memory, modes, stats, graph, matrix } = this.store.state
     if (home.selection !== null) {
       const selection = home.selection
       const line = home.transcript[Math.floor(selection / 2)]
       const value = decode(line.result)
-      if (selection % 2 !== 0 && Array.isArray(value) && modes.keepHistory === 'OFF') return
+      if(selection%2!==0&&(line.shown==='Done'||((Array.isArray(value)||isMatrix(value))&&modes.keepHistory==='OFF')))return
       const tokens = selection % 2 === 0 ? line.tokens : valueTokens(value)
       const input = [...home.input]
       input.splice(home.cursor, 0, ...tokens)
@@ -251,9 +279,10 @@ export class Calculator {
         this.edit({entries,input:[],cursor:0,insert:false,recallIndex:null})
         return
       }
-      const result = evaluate(input, {...memory,lists:stats.lists}, modes, new GraphMath(graph,modes,memory,stats).reference)
+      const environment={...memory,lists:stats.lists,matrices:matrix.values}
+      const result=evaluate(input,environment,modes,new GraphMath(graph,modes,environment).reference)
       const variables = result.target ? { ...memory.variables, [result.target]: result.value } : memory.variables
-      const shown = formatAnswer(result.value, modes, result.presentation)
+      const shown = result.done?'Done':formatAnswer(result.value, modes, result.presentation)
       const seed = result.seed ?? memory.seed
       const lists={...stats.lists,...result.lists,...(result.list?{[result.list.name]:result.list.values}:{})}
       const transcript = [...home.transcript, { tokens: [...input], result: result.value, shown }]
@@ -263,11 +292,12 @@ export class Calculator {
           ...home, entries, input: [], cursor: 0, insert: false, recallIndex: null,
           transcript: transcript.slice(dropped), hiddenBefore: Math.max(0, home.hiddenBefore - dropped),
         },
-        memory: {
+        memory: result.done?{...memory,...(seed?{seed}:{})}:{
           variables, ans: result.value, ...(seed ? { seed } : {}),
           ...(result.presentation ? { ansPresentation: result.presentation } : {}),
         },
         ...(result.list||result.lists?{stats:{...stats,lists}}:{}),
+        ...(result.matrices?{matrix:{...matrix,values:{...matrix.values,...result.matrices}}}:{}),
       })
       if(result.shade) this.graph.drawDistribution(result.shade)
       if(result.selectionLists) this.stats.selectPoints(result.selectionLists)
@@ -292,7 +322,8 @@ export class Calculator {
       modifier === 'second' && id === 'stat' ? 'list' : modifier === 'second' && id === 'vars' ? 'distr' :
       modifier === 'alpha' || modifier === 'lock' ? shortcutKeys[id] : undefined
     if (!group) return false
-    if (group === 'mtrx' && !this.mathPrint) this.notice('MTRX shortcut requires MathPrint.')
+    if(group==='mtrx'&&this.mathPrint)this.matrices.openQuick('graph')
+    else if (group === 'mtrx') this.notice('MTRX shortcut requires MathPrint.')
     else this.openMenu(this.currentYvars(group), true)
     return true
   }
@@ -316,8 +347,9 @@ export class Calculator {
     return { token:isDigit(id)?id:mainTokens[id] }
   }
 
-  private openMenu(group: MenuGroup, fromGraph = false): void {
-    this.store.patch({ screen: { kind: 'menu', group, tab: 0, selected: 0, ...(fromGraph ? { fromGraph:true } : {}) } })
+  private openMenu(group:MenuGroup,fromGraph=false,fromStats=false):void {
+    this.store.patch({screen:{kind:'menu',group,tab:0,selected:0,
+      ...(fromGraph?{fromGraph:true}:{}),...(fromStats?{fromStats:true}:{})}})
   }
 
   private pressMathMenu(screen: Extract<Screen, { kind: 'menu' }>, id: string, modifier: Modifier): void {
@@ -325,6 +357,7 @@ export class Calculator {
     const items = itemsForMenu(screen.group,screen.tab,this.store.state.stats.lists)
     if (id === 'clear') {
       if (screen.fromGraph) this.store.patch({screen:{kind:'graph'}})
+      else if(screen.fromStats)this.store.patch({screen:{kind:'stats'}})
       else this.quit(screen)
     } else if (id === 'right' || id === 'left') {
       const next = (screen.tab + (id === 'right' ? 1 : -1) + tabs.length) % tabs.length
@@ -342,7 +375,14 @@ export class Calculator {
         this.notice(unavailableMessage(item.milestone))
         return
       }
+      if(item?.action==='solver') {this.solver.open();return}
       if (!item?.token) return
+      if(screen.group==='mtrx'&&screen.tab===2&&isMatrixName(item.token)) {this.matrices.openNamed(item.token,screen.fromStats);return}
+      if(screen.fromStats) {
+        this.store.patch({screen:{kind:'stats'}})
+        this.stats.insertMatrixItem(item.token)
+        return
+      }
       if (screen.fromGraph) {
         this.store.patch({screen:{kind:'graph'}})
         this.graph.insert({token:item.token,template:this.mathPrint?item.template:undefined})
@@ -489,6 +529,8 @@ export class Calculator {
     } else if (screen.kind === 'error' && index === 1) {
       if (screen.fromGraph) {this.store.patch({screen:{kind:'graph'}}); return}
       if (screen.fromStats) {this.store.patch({screen:{kind:'stats'}}); return}
+      if (screen.fromMatrix) {this.store.patch({screen:{kind:'matrix'}}); return}
+      if (screen.fromSolver) {this.store.patch({screen:{kind:'solver'}}); return}
       const home = this.store.state.home
       this.store.patch({
         home: { ...home, cursor: Math.min(screen.at, home.input.length), insert: false },
@@ -520,6 +562,7 @@ function digits(value: string): string[] {
 }
 
 function valueTokens(value: Value): string[] {
+  if(isMatrix(value))return matrixLiteral(value.rows,n=>digits(n.toString()))
   if (!Array.isArray(value)) return numberTokens(value)
   return ['{', ...value.flatMap((element, index) => index ? [',', ...numberTokens(element)] : numberTokens(element)), '}']
 }

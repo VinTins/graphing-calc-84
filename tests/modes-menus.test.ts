@@ -73,7 +73,7 @@ describe('MATH shortcuts and TEST/LOGIC', () => {
 
   it('routes ALPHA shortcuts to their menus with device context', () => {
     const { press, store } = setup()
-    for (const [key, group] of [['y-equations', 'frac'], ['window', 'func'], ['zoom', 'mtrx'], ['trace', 'yvar']]) {
+    for (const [key, group] of [['y-equations', 'frac'], ['window', 'func'], ['trace', 'yvar']]) {
       press('alpha', key)
       expect(store.state.screen).toMatchObject({ kind: 'menu', group })
       press('clear')

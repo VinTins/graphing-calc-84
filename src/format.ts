@@ -1,6 +1,6 @@
 import type Decimal from 'decimal.js'
 import { initialModes, type Modes } from './modes'
-import { D, decode, magnitude, phase, type Scalar } from './numbers'
+import { D, decode, isMatrix, magnitude, phase, type Scalar } from './numbers'
 
 export const presentationStyles = ['fraction', 'mixed', 'decimal', 'polar', 'rect', 'dms'] as const
 export type Presentation = typeof presentationStyles[number]
@@ -72,6 +72,11 @@ function formattedScalar(value: Scalar, modes: Modes, presentation?: Presentatio
 
 export function formatAnswer(value: string, modes = initialModes('CLASSIC'), presentation?: Presentation): string {
   const numeric = decode(value)
+  if(isMatrix(numeric)) {
+    const fractions=presentation==='fraction'||presentation==='mixed'
+    const rows=numeric.rows.map(row=>'['+row.map(cell=>(fractions?rational(cell,false):undefined)??normalNumber(cell,modes)).join(' ')+']')
+    return ('['+rows.join('')+']').replace(/-/gu,'−')
+  }
   const result = Array.isArray(numeric)
     ? '{' + numeric.map(item => formattedScalar(item, modes, presentation)).join(' ') + '}'
     : formattedScalar(numeric, modes, presentation)

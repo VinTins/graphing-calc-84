@@ -222,6 +222,28 @@ export function expressionRows(
 }
 
 export function answerRows(answer: string, measure: Measure, width: number, mathPrint: boolean): Box[] {
+  if(answer.startsWith('[[')&&answer.endsWith(']]')) {
+    const rows=answer.slice(2,-2).split('][').map(row=>row.split(' '))
+    const size=14, gap=8
+    const widths=rows[0].map((_,column)=>Math.max(...rows.map(row=>measure(row[column],size))))
+    const available=width-2*measure('[',size)
+    let displayed=0,used=0
+    while(displayed<widths.length&&used+widths[displayed]+gap<available)used+=widths[displayed++]+gap
+    if(displayed<widths.length&&used+measure('…',size)>available&&displayed>1)used-=widths[--displayed]+gap
+    const bracket=measure('[',size)
+    return rows.map(row=>{
+      const items:Placed[]=[{box:textBox('[',size,measure),x:0,y:0}]
+      let x=bracket
+      for(let c=0;c<displayed;c++) {
+        const box=textBox(row[c],size,measure)
+        items.push({box,x:x+widths[c]-box.width,y:0})
+        x+=widths[c]+gap
+      }
+      const end=textBox(displayed<widths.length?'…]':']',size,measure)
+      items.push({box:end,x,y:0})
+      return place(items,x+end.width,size)
+    })
+  }
   const matched = /^([−-]?)(?:(\d+) )?(\d+)\/(\d+)$/u.exec(answer)
   if (mathPrint && matched) {
     const [, sign, whole, numerator, denominator] = matched

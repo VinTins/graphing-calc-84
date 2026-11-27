@@ -1,6 +1,6 @@
 # Graphing Calc 84
 
-Graphing Calc 84 is an offline calculator PWA for phones. It supports Classic and MathPrint, four graphing modes, lists and statistics, and MEM backup and restore.
+Graphing Calc 84 is an offline calculator PWA for phones. It supports Classic and MathPrint, four graphing modes, lists and statistics, matrices, Numeric Solver, and MEM backup and restore.
 
 ## Run locally
 
@@ -63,7 +63,17 @@ Graph and table state are included when you export a backup.
 - **STAT → 1** edits lists. Type values and press **ENTER** after each one. Move right to the next list. To create a named list, move to the empty column at the right and type its name.
 - **2nd → Y= → 1** opens Plot1. Press **ENTER** on the On/Off row to turn it on. Choose the plot type and lists, then press **ZOOM → 9 (ZoomStat)** to fit the data. Press **TRACE** and use the arrows to inspect points or bins.
 - **STAT → →** opens CALC for summaries and regressions. For a linear regression, choose **4:LinReg(ax+b)**, verify the lists, and select **Calculate**. Choose a Y variable in **Store RegEQ** to graph the line. Residuals appear in **2nd → STAT → NAMES** as `∟RESID`.
-- Press **STAT** and move right twice for **TESTS**. Use **Data** for stored lists or **Stats** for sample summaries where offered. For the χ² test of independence, enter the observed counts row by row into a list, then supply the number of rows and columns. Expected counts can be saved to another list.
+- Press **STAT** and move right twice for **TESTS**. Use **Data** for stored lists or **Stats** for sample summaries where offered.
 - **2nd → STAT** opens LIST NAMES, OPS, and MATH. **2nd → VARS** opens distribution commands and the DRAW tab for shaded probabilities.
 
-Backups and RAM reset cover lists, STAT PLOT settings, and saved statistics screens. Matrix-based list conversions and the matrix input for the χ² test follow in M5.
+Backups and RAM reset cover lists, STAT PLOT settings, and saved statistics screens.
+
+## M5 matrices and Solver
+
+- Press **2nd → x⁻¹ (MATRIX)**. **NAMES** inserts `[A]`–`[J]`. Move right to **MATH** for determinant, transpose, row operations, REF, and RREF. In **EDIT**, choose a matrix, enter its row and column counts, then use the arrows or **ENTER** to move between cells.
+- Press **ALPHA → ZOOM (F3)** in MathPrint for quick matrix entry. Set the dimensions, press **ENTER**, and enter the cells. Press **→** from the last cell to finish inserting the matrix into the expression.
+- Use **List►Matr(L1,L2,[A])** to store lists as columns. Use **Matr►List([A],L3,L4)** to extract the columns into lists or **Matr►List([A],2,L3)** to extract only column 2. Both conversions appear in **MATRX → MATH** and **LIST → OPS**.
+- Put the observed counts in `[A]` for the χ² test of independence. Open **STAT → TESTS → C:χ²-Test** and choose **Calculate**. The expected counts go into `[B]` by default. You can select other names from **MATRX → NAMES**. Saved χ² forms can still use the list workflow.
+- Open **MATH → Numeric Solver** or press **ALPHA → ENTER** from Home. Enter `E1` and `E2` in MathPrint, or an expression equal to zero in Classic. Highlight the variable to solve, optionally adjust its guess and bounds, then press **ALPHA → ENTER**. The solution is stored in that variable and the residual is shown.
+
+Schema 7 preserves matrix contents, the active editor, and Solver entries and results in backups and offline restarts.

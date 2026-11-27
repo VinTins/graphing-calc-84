@@ -1,6 +1,9 @@
 import type Decimal from 'decimal.js'
 import { CalcError } from './errors'
-import { asReal, D, type Value } from './numbers'
+import { asReal, D, matrixStrings, type Value } from './numbers'
+import { isMatrixName } from './matrix-catalog'
+import { requireMatrix } from './matrix-math'
+import type { MatrixValues } from './matrix-state'
 import { anova, fTest, goodnessOfFit, independence, oneMean, oneProportion, sample, slopeInference, twoMeans,
   twoProportions, type Alternative, type Sample, type TestOutput } from './stat-tests'
 import { pairs, regression, summary, type Fit, type Measures } from './statistics'
@@ -11,7 +14,7 @@ import { isListName } from './tokens'
 export interface StatField {
   key:string
   label:string
-  kind:'number'|'list'|'equation'|'choice'
+  kind:'number'|'list'|'equation'|'choice'|'matrix'|'matrixOrList'
   initial:string[]
   optional?:boolean
   choices?:readonly string[]
@@ -21,6 +24,7 @@ export interface StatCalculation extends TestOutput {
   fit?:Fit
   destination?:string
   lists?:Record<string,string[]>
+  matrices?:MatrixValues
 }
 
 const list=(key:string,label:string,initial?:string,optional=false,visible?:StatField['visible']):StatField=>
@@ -65,8 +69,11 @@ export function statFields(command:string):readonly StatField[] {
     const sizes=one?[number('success','x'),number('size','n')]:[number('success','x1'),number('size','n1'),number('success2','x2'),number('size2','n2')]
     return [...(one&&test?[number('null','p₀',['.','5'])]:[]),...sizes,test?direction(one?'p vs p₀':'p1 vs p2'):level]
   }
-  if(command==='χ²-Test')return [list('observed','Observed','L1'),number('rows','Rows',['2']),number('columns','Columns',['2']),
-    list('save','Store expected','L2',true)]
+  if(command==='χ²-Test')return [
+    {key:'observed',label:'Observed',kind:'matrixOrList',initial:['[A]']},
+    {key:'expectedMatrix',label:'Expected',kind:'matrix',initial:['[B]']},
+    number('rows','Rows',['2']),number('columns','Columns',['2']),list('save','Store expected','L2',true),
+  ]
   if(command==='χ²GOF-Test')return [list('observed','Observed','L1'),list('expected','Expected','L2'),number('df','df',[],true)]
   if(command==='2-SampFTest')return [source,...sampleFields('1'),...sampleFields('2'),direction('σ1 vs σ2')]
   if(command.startsWith('LinRegT'))return [...paired,command==='LinRegTInt'?level:direction('β vs 0'),equation]
@@ -76,6 +83,11 @@ export function statFields(command:string):readonly StatField[] {
 
 export function visibleStatFields(command:string,fields:readonly string[][]): {field:StatField;index:number}[] {
   const schema=statFields(command)
+  if(command==='χ²-Test') {
+    const value=fields[0]?.[0]
+    const listMode=value!==undefined&&!isMatrixName(value)
+    return schema.flatMap((field,index)=>index===0||(listMode?index>=2:index===1)?[{field,index}]:[])
+  }
   const sourceIndex=schema.findIndex(field=>field.key==='source')
   const input=fields[sourceIndex]?.[0]??'Data'
   return schema.flatMap((field,index)=>!field.visible||field.visible===input?[{field,index}]:[])
@@ -139,6 +151,16 @@ export function runStat(command:string,fields:string[][],read:(input:string[])=>
   if(command.startsWith('1-Prop'))return oneProportion([amount('success'),amount('size')],{...options,null:amount('null',new D('.5'))})
   if(command.startsWith('2-Prop'))return twoProportions([amount('success'),amount('size')],[amount('success2'),amount('size2')],options)
   if(command==='χ²-Test') {
+    const observed=tokens('observed').join('')
+    if(isMatrixName(observed)) {
+      const target=tokens('expectedMatrix').join('')
+      if(!isMatrixName(target))throw new CalcError('VARIABLE',0)
+      if(observed===target)throw new CalcError('DUPLICATE',0)
+      const rows=matrixStrings(requireMatrix(read([observed]),0)), width=rows[0].length
+      const result=independence(rows.flat(),rows.length,width)
+      const expected=rows.map((_,row)=>result.expected.slice(row*width,(row+1)*width))
+      return {...result,matrices:{[target]:expected}}
+    }
     const result=independence(list('observed')!,amount('rows').toNumber(),amount('columns').toNumber())
     const target=tokens('save').join('')
     if(target&&!isListName(target))throw new CalcError('VARIABLE',0)

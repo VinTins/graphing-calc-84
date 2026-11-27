@@ -6,9 +6,12 @@ import {
 } from './math-functions'
 import { initialModes, type Modes } from './modes'
 import { applyListFunction } from './list-math'
+import { isMatrixName, listToMatrix, matrixToList, matrixTranspose, type MatrixName } from './matrix-catalog'
+import { mapCells, matrixFunction, matrixOperator, matrixPostfix, requireMatrix, resize, size } from './matrix-math'
 import {
   add, angle, asReal, binary, checked, D, decode, div, e, encode, imaginaryUnit, mul, neg,
-  pi, pow, radians, real, root, scalar, sub, unary, zero, magnitude, type Scalar, type Value,
+  pi, pow, radians, real, root, scalar, sub, unary, zero, magnitude, isMatrix, matrix, matrixStrings,
+  MATRIX_LIMIT, type Matrix, type SavedMatrix, type Scalar, type Value,
 } from './numbers'
 import { END, FIELD, isTemplate, templates } from './templates'
 import { isDigit, isListName, isReference, isVariable } from './tokens'
@@ -22,6 +25,7 @@ export interface MathMemory {
   ans: string
   variables: Readonly<Record<string, string>>
   lists?: Readonly<Record<string, readonly string[]>>
+  matrices?: Readonly<Partial<Record<MatrixName,SavedMatrix>>>
   seed?: string
   ansPresentation?: Presentation
 }
@@ -31,6 +35,8 @@ export interface Evaluation {
   target?: string
   list?: {name:string; values:string[]}
   lists?: Record<string,string[]>
+  matrices?: Partial<Record<MatrixName,SavedMatrix>>
+  done?:boolean
   shade?: {function:string;arguments:string[]}
   selectionLists?: [string,string]
   presentation?: Presentation
@@ -45,11 +51,13 @@ interface Context {
   lists?: Record<string,string[]>
   shade?: Evaluation['shade']
   selectionLists?: Evaluation['selectionLists']
+  matrices?:Evaluation['matrices']
+  instruction?:{at:number;end:number}
 }
 const comparators = new Set(['=', '≠', '>', '≥', '<', '≤'])
 const numericCalls = new Set(['fMin', 'fMax', 'nDeriv', 'fnInt', 'Σ', 'sum'])
 const productOps = new Set(['×', '÷', 'fractionBar', 'mixedBar'])
-const postfixOps = new Set(['²', '³', '⁻¹', '!', '°', '′', 'rad'])
+const postfixOps = new Set(['²', '³', '⁻¹', '!', '°', '′', 'rad', matrixTranspose])
 const conversions = new Set(['►Frac', '►Dec', '►F◄D', 'n/d◄►Un/d', '►Rect', '►Polar', '►DMS'])
 const sequenceVariables = new Set(['n', 'u', 'v', 'w'])
 
@@ -79,6 +87,7 @@ class Parser {
 
   private check(value: Value, at: number): Value {
     checked(value, at)
+    if(isMatrix(value))return value
     const outputs = Array.isArray(value) ? value : [value]
     if (!this.context.allowComplex && outputs.some(item => !item.im.isZero())) {
       throw new CalcError('NONREAL ANS', at)
@@ -88,6 +97,12 @@ class Parser {
 
   evaluate(): Evaluation {
     const value = this.logic()
+    if(this.context.instruction) {
+      const {at,end}=this.context.instruction
+      if(at!==this.part.tokens[0]?.position||end!==this.part.tokens.length)throw new CalcError('SYNTAX',at)
+      return {value:this.memory.ans,done:true,...(this.context.matrices?{matrices:this.context.matrices}:{}),
+        ...(this.context.lists?{lists:this.context.lists}:{}),...(this.context.random.changed?{seed:this.context.random.value}:{})}
+    }
     const wholeEntry = this.part.tokens.map(item => item.token)
     const containsFraction = wholeEntry.some(token =>
       token === 'mp:frac' || token === 'mp:mixed' || token === 'fractionBar' || token === 'mixedBar')
@@ -113,8 +128,12 @@ class Parser {
       }
     }
     if (presentation === 'fraction' || presentation === 'mixed') {
-      const values = Array.isArray(value) ? value : [value]
-      if (values.some(n => !n.im.isZero() || !canShowFraction(n.re))) presentation = 'decimal'
+      if(isMatrix(value)) {
+        if(value.rows.some(row=>row.some(item=>!canShowFraction(item))))presentation='decimal'
+      } else {
+        const values = Array.isArray(value) ? value : [value]
+        if (values.some(n => !n.im.isZero() || !canShowFraction(n.re))) presentation = 'decimal'
+      }
     }
 
     const evaluated: Evaluation = { value: encode(value) }
@@ -125,12 +144,26 @@ class Parser {
       if (target.token === 'rand') this.context.random.set(asReal(value, arrow.position), target.position)
       else if (target.token==='dim(') {
         const name=this.take()
-        if (!isListName(name.token)) throw new CalcError('VARIABLE',name.position)
         if (this.at(')')) this.take()
-        const length=asReal(value,arrow.position)
-        if (!length.isInteger()||length.lt(0)||length.gt(999)) throw new CalcError('INVALID DIM',arrow.position)
-        const previous=this.memory.lists?.[name.token]??[]
-        evaluated.list={name:name.token,values:Array.from({length:length.toNumber()},(_,i)=>previous[i]??'0')}
+        if(isMatrixName(name.token)) {
+          if(!Array.isArray(value)||value.length!==2)throw new CalcError('INVALID DIM',arrow.position)
+          const [rows,columns]=value.map(part=>size(asReal(part,arrow.position),arrow.position))
+          evaluated.matrices={[name.token]:resize(this.memory.matrices?.[name.token]??[],rows,columns,'0')}
+        } else {
+          if (!isListName(name.token)) throw new CalcError('VARIABLE',name.position)
+          const length=asReal(value,arrow.position)
+          if (!length.isInteger()||length.lt(0)||length.gt(999)) throw new CalcError('INVALID DIM',arrow.position)
+          const previous=this.memory.lists?.[name.token]??[]
+          evaluated.list={name:name.token,values:Array.from({length:length.toNumber()},(_,i)=>previous[i]??'0')}
+        }
+      } else if(isMatrixName(target.token)) {
+        if (this.at('(')) {
+          const stored=this.matrixValue(target.token,target.position)
+          const [row,column]=this.matrixIndex(stored,target.position)
+          const values=matrixStrings(stored)
+          values[row][column]=asReal(value,arrow.position).toString()
+          evaluated.matrices={[target.token]:values}
+        } else evaluated.matrices={[target.token]:matrixStrings(requireMatrix(value,arrow.position))}
       } else if (isListName(target.token)) {
         if (this.at('(')) {
           const position=this.listIndex(target.position)
@@ -145,7 +178,7 @@ class Parser {
       }
       else {
         if (!isVariable(target.token)) throw new CalcError('SYNTAX', target.position)
-        if (Array.isArray(value)) throw new CalcError('DATA TYPE', arrow.position)
+        scalar(value,arrow.position)
         evaluated.target = target.token
       }
     }
@@ -193,7 +226,7 @@ class Parser {
     while (this.next && comparators.has(this.next)) {
       const { token, position } = this.take()
       const right = this.sum()
-      const comparison = binary(left, right, position, (x, y) => {
+      const comparison = this.operate(token,left,right,position,(x,y)=>{
         const equal = x.re.eq(y.re) && x.im.eq(y.im)
         if (token === '=') return real(equal ? 1 : 0)
         if (token === '≠') return real(equal ? 0 : 1)
@@ -215,7 +248,7 @@ class Parser {
     let left = this.product()
     while (this.at('+') || this.at('-')) {
       const { token, position } = this.take()
-      left = this.check(binary(left, this.product(), position, token === '+' ? add : sub), position)
+      left = this.check(this.operate(token,left,this.product(),position,token==='+'?add:sub),position)
     }
     return left
   }
@@ -230,11 +263,11 @@ class Parser {
           if (!this.at('fractionBar')) throw new CalcError('SYNTAX', this.position)
           this.take()
           left = this.mixed(left, right, this.combinatoric(), position)
-        } else if (token === '×') left = this.check(binary(left, right, position, mul), position)
-        else left = this.check(binary(left, right, position, (a, b) => div(a, b, position)), position)
+        } else if (token === '×') left = this.check(this.operate(token,left,right,position,mul),position)
+        else left = this.check(this.operate('÷',left,right,position,(a,b)=>div(a,b,position)),position)
       } else if (this.startsImplicitFactor(this.next)) {
         const position = this.position
-        left = this.check(binary(left, this.combinatoric(), position, mul), position)
+        left = this.check(this.operate('×',left,this.combinatoric(),position,mul),position)
       } else {
         return left
       }
@@ -249,7 +282,7 @@ class Parser {
     return !!token && (
       isVariable(token) || isDigit(token) || isReference(token) || sequenceVariables.has(token) ||
       token === '.' || token.endsWith('(') || token === 'π' || token === 'i' || token === 'e' ||
-      token === 'Ans' || token === 'rand' || token === '{' || (isTemplate(token) && token !== 'mp:pow')
+      token === 'Ans' || token === 'rand' || token === '{' || token==='[' || (isTemplate(token) && token !== 'mp:pow')
     )
   }
 
@@ -270,7 +303,7 @@ class Parser {
       negative = !negative
     }
     const value = this.power()
-    return negative ? unary(value, neg) : value
+    return negative?this.negate(value):value
   }
 
   private power(): Value {
@@ -280,7 +313,7 @@ class Parser {
       const right = token === 'mp:pow'
         ? this.readPart(this.fields(END, FIELD)[0])
         : this.signedPostfix()
-      left = this.check(binary(left, right, position,
+      left = this.check(this.operate(token==='mp:pow'?'^':token,left,right,position,
         (x, y) => token === 'nthRoot' ? root(x, y, position) : pow(x, y, position)), position)
     }
     return left
@@ -293,14 +326,22 @@ class Parser {
       negative = !negative
     }
     const value = this.postfix()
-    return negative ? unary(value, neg) : value
+    return negative?this.negate(value):value
+  }
+
+  private negate(value:Value):Value {return isMatrix(value)?mapCells(value,n=>n.neg()):unary(value,neg)}
+
+  private operate(op:string,left:Value,right:Value,at:number,ordinary:(a:Scalar,b:Scalar)=>Scalar):Value {
+    return isMatrix(left)||isMatrix(right)?matrixOperator(op,left,right,at):binary(left,right,at,ordinary)
   }
 
   private postfix(): Value {
     let value = this.atom()
     while (this.next && postfixOps.has(this.next)) {
       const { token, position } = this.take()
-      if (token === '°' || token === '′' || token === 'rad') {
+      if(isMatrix(value)) value=matrixPostfix(token,value,position)
+      else if(token===matrixTranspose)throw new CalcError('DATA TYPE',position)
+      else if (token === '°' || token === '′' || token === 'rad') {
         value = this.convertAngle(value, token, position)
       } else {
         value = unary(value, n => {
@@ -351,6 +392,12 @@ class Parser {
     const { token, position } = this.take()
     if (isDigit(token) || token === '.') return this.number(token, position)
     if (token === 'Ans') return decode(this.memory.ans)
+    if(isMatrixName(token)) {
+      const value=this.matrixValue(token,position)
+      if(!this.at('('))return value
+      const [row,column]=this.matrixIndex(value,position)
+      return real(value.rows[row][column])
+    }
     if (token==='LEFT'||token==='CENTER'||token==='RIGHT') return real(token==='LEFT'?-1:token==='RIGHT'?1:0)
     if (isListName(token)) {
       const list=this.memory.lists?.[token]
@@ -383,6 +430,19 @@ class Parser {
       if (!parts.some(field => field.tokens.length) || parts.length > 999) throw new CalcError('INVALID DIM', position)
       return parts.map(field => scalar(this.readPart(field), field.end))
     }
+    if(token==='[') {
+      const rows:Matrix['rows']=[]
+      while(this.at('[')) {
+        this.take()
+        const parts=this.fields(']',',')
+        if(parts.length>MATRIX_LIMIT||rows.length>=MATRIX_LIMIT||(rows.length&&parts.length!==rows[0].length))
+          throw new CalcError('INVALID DIM',position)
+        rows.push(parts.map(part=>asReal(this.readPart(part),part.end)))
+      }
+      if(!rows.length||!this.at(']'))throw new CalcError('SYNTAX',this.position)
+      this.take()
+      return matrix(rows)
+    }
     if (token === 'rand') {
       if (!this.at('(')) return callFunction('rand', [], this.modes, this.context.random, position)
       this.take()
@@ -403,6 +463,20 @@ class Parser {
     }
     if (token.endsWith('(')) return this.call(token.slice(0, -1), this.fields(')', ',', true), position)
     throw new CalcError('SYNTAX', position)
+  }
+
+  private matrixValue(name:MatrixName,at:number):Matrix {
+    const stored=this.memory.matrices?.[name]
+    if(!stored)throw new CalcError('UNDEFINED',at)
+    return matrix(stored.map(row=>row.map(value=>new D(value))))
+  }
+
+  private matrixIndex(value:Matrix,at:number):[number,number] {
+    this.take()
+    const args=this.fields(')',',',true)
+    argumentCount(args,at,2)
+    return [size(asReal(this.readPart(args[0]),at),at,value.rows.length)-1,
+      size(asReal(this.readPart(args[1]),at),at,value.rows[0].length)-1]
   }
 
   private listIndex(at:number):number {
@@ -463,7 +537,8 @@ class Parser {
       else if (isTemplate(item.token)) stack.push(END)
       else if (item.token.endsWith('(')) stack.push(')')
       else if (item.token === '{') stack.push('}')
-      else if (item.token === ')' || item.token === END || item.token === '}') throw new CalcError('SYNTAX', item.position)
+      else if(item.token==='[')stack.push(']')
+      else if (item.token === ')' || item.token === END || item.token === '}' || item.token===']') throw new CalcError('SYNTAX', item.position)
       tokens.push(item)
     }
     if (!autoClose) throw new CalcError('SYNTAX', this.position)
@@ -500,6 +575,8 @@ class Parser {
       }
       throw new CalcError('UNDEFINED', at)
     }
+    if(name==='List►matr'||name===listToMatrix.slice(0,-1)||name==='Matr►list'||name===matrixToList.slice(0,-1)||
+      (name==='Fill'&&isMatrixName(parts[1]?.tokens[0]?.token)))return this.matrixInstruction(name,parts,at)
     if (['SortA','SortD','Fill','ClrList','Select'].includes(name)) return this.listCommand(name,parts,at)
     if(name==='dim'&&parts.length===1&&parts[0].tokens.length===1&&isListName(parts[0].tokens[0].token)) {
       const stored=this.memory.lists?.[parts[0].tokens[0].token]
@@ -512,9 +589,51 @@ class Parser {
       if(shadeKind(name)) this.context.shade={function:name,arguments:values.map(value=>asReal(value,at).toString())}
       return this.check(result,at)
     }
+    const mat=matrixFunction(name,values,this.context.random,at)
+    if(mat!==undefined)return this.check(mat,at)
     const list=applyListFunction(name,values,at)
     if(list!==undefined)return this.check(list,at)
     return this.check(callFunction(name, values, this.modes, this.context.random, at), at)
+  }
+
+  private matrixInstruction(name:string,parts:Part[],at:number):Value {
+    const partName=(part:Part):string|undefined=>part.tokens.length===1?part.tokens[0].token:undefined
+    if(name==='Fill') {
+      argumentCount(parts,at,2)
+      const name=partName(parts[1])
+      if(!isMatrixName(name))throw new CalcError('VARIABLE',parts[1].end)
+      const value=asReal(this.readPart(parts[0]),at).toString(),stored=this.matrixValue(name,at)
+      this.context.matrices={[name]:stored.rows.map(row=>row.map(()=>value))}
+    } else if(name.startsWith('List')) {
+      argumentCount(parts,at,2,MATRIX_LIMIT+1)
+      const destination=partName(parts.at(-1)!)
+      if(!isMatrixName(destination))throw new CalcError('VARIABLE',parts.at(-1)!.end)
+      const columns=parts.slice(0,-1).map(part=>{
+        const token=partName(part)
+        if(token&&isListName(token)&&this.memory.lists?.[token]?.length===0)return []
+        const value=this.readPart(part)
+        if(!Array.isArray(value))throw new CalcError('DATA TYPE',part.end)
+        return value.map(item=>asReal(item,part.end).toString())
+      })
+      const height=Math.max(...columns.map(column=>column.length))
+      if(height<1||height>MATRIX_LIMIT)throw new CalcError('INVALID DIM',at)
+      this.context.matrices={[destination]:Array.from({length:height},(_,row)=>columns.map(column=>column[row]??'0'))}
+    } else {
+      argumentCount(parts,at,2,999)
+      const {rows}=requireMatrix(this.readPart(parts[0]),at)
+      const direct=isListName(partName(parts[1]))
+      if(!direct)argumentCount(parts,at,3)
+      const start=direct?0:size(asReal(this.readPart(parts[1]),at),at,rows[0].length)-1
+      const destinations=parts.slice(direct?1:2).map(part=>{
+        const label=partName(part)
+        if(!label||!isListName(label))throw new CalcError('VARIABLE',part.end)
+        return label
+      })
+      this.context.lists=Object.fromEntries(destinations.slice(0,rows[0].length-start).map((label,column)=>
+        [label,rows.map(row=>row[start+column].toString())]))
+    }
+    this.context.instruction={at,end:this.cursor}
+    return real(0)
   }
 
   private listCommand(name:string,parts:Part[],at:number):Value {

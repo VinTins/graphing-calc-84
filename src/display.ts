@@ -6,10 +6,14 @@ import { formatAnswer } from './format'
 import { GraphDisplay, graphStatus, HORIZONTAL_HOME_TOP } from './graph-display'
 import { GraphMath } from './graph-math'
 import { activeWindow } from './graph-state'
+import { matrixStatus } from './matrix-controller'
+import { paintMatrix } from './matrix-display'
 import { answerRows, expressionRows, type Box, type Caret } from './mathprint-layout'
 import { itemsForMenu, menuLabel, menus } from './menus'
 import { modeRows, selectedModeColumn, type Modes } from './modes'
 import { probabilityFields } from './probability-wizard'
+import { solverStatus } from './solver-controller'
+import { paintSolver } from './solver-display'
 import { StatsDisplay, statsStatus } from './stats-display'
 import { inputText } from './tokens'
 
@@ -86,7 +90,7 @@ export class Display {
     }
     const ctx = this.context
     ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0)
-    const { home, screen, modes, graph, memory, stats } = this.store.state
+    const { home, screen, modes, graph, memory, stats, matrix,solver } = this.store.state
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     this.syncReadout(home, screen, modes)
@@ -95,12 +99,14 @@ export class Display {
     ctx.textAlign = 'left'
     const horizontal = modes.split === 'HORIZONTAL' && graph.view.panel === 'plot' && graph.plot
     if (horizontal && (screen.kind === 'home' || screen.kind === 'graph')) {
-      this.graphDisplay.paintHorizontalHome(graph, modes, memory, stats, screen.kind === 'graph')
+      this.graphDisplay.paintHorizontalHome(graph, modes, memory, stats, matrix.values, screen.kind === 'graph')
       this.paintHome(home, modes, HORIZONTAL_HOME_TOP + 1, screen.kind === 'home')
       return
     }
-    if (screen.kind === 'graph') { this.graphDisplay.paint(graph,modes,memory,stats); return }
+    if (screen.kind === 'graph') { this.graphDisplay.paint(graph,modes,memory,stats,matrix.values); return }
     if (screen.kind === 'stats') { this.statsDisplay.paint(stats,modes,activeWindow(graph,modes)); return }
+    if (screen.kind === 'matrix') { paintMatrix(ctx,matrix,modes); return }
+    if(screen.kind==='solver') {paintSolver(ctx,solver,memory,modes,this.measure);return}
     if (screen.kind === 'menu') this.paintTabs(screen)
     else {
       ctx.font = 'bold 11px system-ui, sans-serif'
@@ -145,6 +151,8 @@ export class Display {
     }
     if (screen.kind === 'graph') status = graphStatus(this.store.state.graph,modes)
     if (screen.kind === 'stats') status = statsStatus(this.store.state.stats)
+    if(screen.kind==='matrix')status=matrixStatus(this.store.state.matrix.view)
+    if(screen.kind==='solver')status=solverStatus(this.store.state.solver)
     if (screen.kind === 'pieces') status = 'PIECEWISE ' + screen.count + ' pieces'
     else if (screen.kind === 'wizard') status = screen.name + ' ' +
       (probabilityFields[screen.name][screen.selected] ?? 'Paste')
@@ -169,12 +177,16 @@ export class Display {
       graphCell: screen.kind === 'graph' && this.store.state.graph.view.panel==='table' ? this.selectedGraphCell(modes) : '',
       statPanel: screen.kind==='stats'?this.store.state.stats.view.panel:'',
       statResult: this.store.state.stats.result?.values.map(([key,value])=>`${key}=${formatAnswer(value,modes)}`).join(' ')??'',
+      matrixStage:screen.kind==='matrix'?this.store.state.matrix.view?.stage??'':'',
+      solverStage:screen.kind==='solver'?this.store.state.solver.stage:'',
+      solution:screen.kind==='solver'&&this.store.state.solver.result?
+        formatAnswer(this.store.state.solver.result.value,modes):'',
     })
   }
 
   private selectedGraphCell(modes: Modes): string {
-    const { graph,memory,stats } = this.store.state
-    const engine = new GraphMath(graph,modes,memory,stats)
+    const { graph,memory,stats,matrix } = this.store.state
+    const engine = new GraphMath(graph,modes,{...memory,matrices:matrix.values},stats)
     const { row,column } = graph.view
     const x = engine.tableInput(row)
     if (!x) return ''

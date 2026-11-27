@@ -4,6 +4,7 @@ import { CalcError } from './errors'
 import { numericTokens } from './graph-controller'
 import { GraphMath } from './graph-math'
 import { activeWindow } from './graph-state'
+import { isMatrixName, matrixNames } from './matrix-catalog'
 import { menuIndex } from './menus'
 import { D, encode, scalar } from './numbers'
 import { calcItems, testItems } from './stat-catalog'
@@ -38,8 +39,8 @@ export class StatsController {
   private get state():StatsState { return this.store.state.stats }
   private get view():StatView { return this.state.view }
   private get math():GraphMath {
-    const {graph,modes,memory,stats}=this.store.state
-    return new GraphMath(graph,modes,memory,stats)
+    const {graph,modes,memory,stats,matrix}=this.store.state
+    return new GraphMath(graph,modes,{...memory,matrices:matrix.values},stats)
   }
 
   shortcut(id:string,modifier:Modifier):boolean {
@@ -51,6 +52,20 @@ export class StatsController {
 
   open(panel:StatView['panel'],changes:Partial<StatView>={}):void {
     this.store.patch({stats:{...this.state,view:statView(panel,changes)},screen:{kind:'stats'}})
+  }
+
+  insertMatrixItem(token:string):void {
+    const {panel,command,fields,row,cursor,draft}=this.view
+    if(panel!=='form')return
+    const current=visibleStatFields(command,fields)[row]
+    if(!current)return
+    const {field,index}=current
+    const replace=field.kind==='matrix'||field.kind==='matrixOrList'
+    if(replace&&!isMatrixName(token))return
+    const next=replace?[]:[...draft??[]]
+    const position=replace?0:cursor
+    next.splice(position,0,token)
+    this.edit({fields:fields.map((value,i)=>i===index?next:value),draft:next,cursor:position+1})
   }
 
   selectPoints(lists:[string,string]):void {
@@ -275,14 +290,15 @@ export class StatsController {
 
   private complete(command:string,calculation:StatCalculation,tab:number,draw=false):void {
     const values=resultRows(calculation.values)
-    const {graph,stats}=this.store.state
-    const {fit,destination,lists}=calculation
+    const {graph,stats,matrix}=this.store.state
+    const {fit,destination,lists,matrices}=calculation
     const y=destination&&fit?('1234567890'.indexOf(destination[1])):-1
     const equation=y>=0&&fit?fit.equation:undefined
     const nextGraph=equation?{...graph,equations:{...graph.equations,FUNC:graph.equations.FUNC.map((item,index)=>
       index===y?{...item,tokens:equation,enabled:true}:item)}}:graph
     this.store.patch({graph:nextGraph,stats:{...stats,lists:{...stats.lists,...lists},result:{title:command,values},
-      view:statView('result',{command,tab})},screen:{kind:'stats'}})
+      view:statView('result',{command,tab})},screen:{kind:'stats'},
+      ...(matrices?{matrix:{...matrix,values:{...matrix.values,...matrices}}}:{})})
     if(draw&&calculation.curve)this.draw(calculation.curve)
   }
 
@@ -315,12 +331,13 @@ export class StatsController {
     if(id==='clear') {
       if(field.kind==='choice') this.open('menu',{tab})
       else next=[]
-    } else if(field.kind==='choice'||((field.kind==='equation'||field.kind==='list')&&(id==='left'||id==='right'))) {
+    } else if(field.kind==='choice'||(field.kind!=='number'&&(id==='left'||id==='right'))) {
       if(id!=='left'&&id!=='right')return
-      const choices=field.choices??(field.kind==='equation'?['',...Array.from('1234567890',i=>'Y'+i)]:['',...storedNames(this.state)])
+      const choices=field.choices??(field.kind==='equation'?['',...Array.from('1234567890',i=>'Y'+i)]:
+        field.kind==='matrix'?matrixNames:field.kind==='matrixOrList'?[...matrixNames,...storedNames(this.state)]:['',...storedNames(this.state)])
       const pick=choices[(Math.max(0,choices.indexOf(previous[0]??''))+(id==='right'?1:choices.length-1))%choices.length]
       next=pick?[pick]:[]
-    } else {
+    } else if(field.kind!=='matrix') {
       const changed=this.editField(id,modifier,this.view.draft??(id==='left'||id==='right'||id==='delete'?previous:[]))
       if(changed) {next=changed.draft;cursor=changed.cursor}
     }
