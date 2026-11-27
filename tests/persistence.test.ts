@@ -51,12 +51,52 @@ describe('whole-store saves', () => {
     disk.close()
   })
 
-  it('does not mutate active state if a backup is invalid', async () => {
+  it('migrates an older JSON backup before restoring and saving it', async () => {
+    const name = databaseName()
+    const source = createCalculatorStore()
+    const calculator = new Calculator(source, actions, () => undefined)
+    for (const key of ['8', 'store', 'alpha', 'math', 'enter', '2', 'add', 'left']) calculator.press(key)
+    const expected = source.snapshot()
+    const oldBackup = JSON.stringify({ schemaVersion: 0, ...expected.slices })
+
     const store = createCalculatorStore()
-    const disk = await openPersistence(store, { name: databaseName() })
+    const disk = await openPersistence(store, { name })
+    disk.restore(oldBackup)
+    expect(store.snapshot()).toEqual(expected)
+    expect(JSON.parse(disk.backup())).toEqual(expected)
+    expect(await disk.flush()).toBe(true)
+    disk.close()
+
+    const reopened = createCalculatorStore()
+    const next = await openPersistence(reopened, { name })
+    expect(reopened.snapshot()).toEqual(expected)
+    next.close()
+  })
+
+  it('preserves current and saved state when a backup is corrupted', async () => {
+    const name = databaseName()
+    const store = createCalculatorStore()
+    const disk = await openPersistence(store, { name })
+    const calculator = new Calculator(store, actions, () => undefined)
+    for (const key of ['5', 'store', 'alpha', 'math', 'enter', '9', 'add', 'left']) calculator.press(key)
+    await disk.flush()
     const before = store.snapshot()
-    expect(() => disk.restore('{"schemaVersion":1,"slices":{"memory":{"ans":"5","variables":{"A":"NaN"}}}}')).toThrow()
-    expect(store.snapshot()).toEqual(before)
+    const listener = vi.fn()
+    store.subscribe(listener)
+    const { memory: _savedMemory, ...incomplete } = before.slices
+    const backups = [
+      '{"schemaVersion":1,"slices":',
+      JSON.stringify({ ...before, slices: incomplete }),
+      JSON.stringify({ ...before, slices: { ...before.slices, memory: { ans: '5', variables: { A: 'NaN' } } } }),
+    ]
+    for (const backup of backups) {
+      expect(() => disk.restore(backup)).toThrow()
+      expect(store.snapshot()).toEqual(before)
+    }
+    expect(listener).not.toHaveBeenCalled()
+    const raw = await openDB(name, 1)
+    expect(await raw.get('data', 'snapshot')).toEqual(before)
+    raw.close()
     disk.close()
   })
 

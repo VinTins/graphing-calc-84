@@ -33,4 +33,4 @@ To run the browser tests, install Chromium once and run the browser suite:
 - **iPhone.** Open the Pages URL in Safari. Tap **Share → Add to Home Screen → Add**, then open the new icon.
 - **Android.** Open the Pages URL in Chrome. Tap **⋮ → Install app** and follow the prompt.
 
-Open the app once online before using it in airplane mode. To move your data to another phone, press **2nd → + (MEM) → Backup**, save the JSON file, then choose **Restore** on the new phone. **RAM reset** asks you to confirm before clearing calculator state.
+Open the app once online before using it in airplane mode. To move your data to another phone, press **2nd → + (MEM) → Backup**, save the JSON file, then choose **Restore** on the new phone. Restore validates the whole backup and upgrades supported older formats. If the file is invalid or unsupported, the app shows an error and keeps your current data. **RAM reset** asks you to confirm before clearing calculator state.

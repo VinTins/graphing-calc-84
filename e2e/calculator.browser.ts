@@ -97,6 +97,44 @@ test('MEM downloads and restores JSON and requires confirmation before a RAM res
   await expect(readout(page)).toHaveAttribute('data-answer', '8')
 })
 
+test('MEM restores an older backup and reports corrupt files without applying them', async ({ page }) => {
+  await open(page)
+  await tap(page, '2', 'enter', 'second', 'add')
+  const legacy = {
+    schemaVersion: 0,
+    home: {
+      input: ['1', '2', '+'], cursor: 2, insert: true, entries: [['5', '→', 'A']],
+      transcript: [{ tokens: ['5', '→', 'A'], result: '5' }], recallIndex: null, selection: null,
+    },
+    memory: { ans: '5', variables: { A: '5' } },
+    screen: { kind: 'home' },
+  }
+  const legacyChooser = page.waitForEvent('filechooser')
+  await tap(page, '3')
+  await (await legacyChooser).setFiles({
+    name: 'version-0.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy)),
+  })
+  await expect(readout(page)).toHaveAttribute('data-answer', '5')
+  await expect(readout(page)).toHaveAttribute('data-input', '12+')
+  await expect(readout(page)).toHaveAttribute('data-cursor', '2')
+  await expect(readout(page)).toHaveAttribute('data-insert', 'true')
+
+  await tap(page, 'second', 'add')
+  const brokenChooser = page.waitForEvent('filechooser')
+  await tap(page, '3')
+  await (await brokenChooser).setFiles({
+    name: 'corrupt.json', mimeType: 'application/json', buffer: Buffer.from('{"schemaVersion":1,"slices":'),
+  })
+  await expect(page.getByText('Could not restore this backup.', { exact: false })).toBeVisible()
+  await expect(readout(page)).toHaveAttribute('data-screen', 'mem')
+  await expect(readout(page)).toHaveAttribute('data-answer', '5')
+  await expect(readout(page)).toHaveAttribute('data-input', '12+')
+  await expect(readout(page)).toHaveAttribute('data-cursor', '2')
+  await expect(readout(page)).toHaveAttribute('data-insert', 'true')
+  await tap(page, 'clear', 'clear', 'alpha', 'math', 'enter')
+  await expect(readout(page)).toHaveAttribute('data-answer', '5')
+})
+
 test('small portrait canvas stays 4:3 and arrow keys repeat on hold', async ({ page }) => {
   const start = new Date('2026-01-01T00:00:00Z')
   await page.clock.install({ time: start })

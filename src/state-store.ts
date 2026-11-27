@@ -41,10 +41,10 @@ export class StateStore<S extends Registry> implements PersistableStore {
 
   restore(value: unknown): void {
     const { slices } = migrateSavedState(value)
-    const values = Object.fromEntries(Object.entries(this.registry).map(([key, slice]) => [
-      key,
-      Object.hasOwn(slices, key) ? slice.read(slices[key]) : slice.initial(),
-    ])) as Values<S>
+    const values = Object.fromEntries(Object.entries(this.registry).map(([key, slice]) => {
+      if (!Object.hasOwn(slices, key)) throw new Error('Missing saved slice: ' + key)
+      return [key, slice.read(slices[key])]
+    })) as Values<S>
     const otherSlices = Object.fromEntries(
       Object.entries(slices).filter(([key]) => !Object.hasOwn(this.registry, key)),
     )

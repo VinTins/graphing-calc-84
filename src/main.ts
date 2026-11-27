@@ -75,7 +75,7 @@ async function restoreFile(file: File) {
     const saved = await persistence?.flush()
     if (saved !== false) showNotice('Backup restored.')
   } catch {
-    showNotice('Could not restore this backup.')
+    showNotice('Could not restore this backup. The file is invalid or unsupported.')
   }
 }
 
