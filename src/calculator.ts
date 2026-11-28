@@ -9,6 +9,8 @@ import type { CasClient } from './cas-client'
 import { type CalculatorStore, type HomeState, type Screen, CALCULATION_LIMIT, HISTORY_LIMIT } from './calculator-state'
 import { changeClock, clockDraft, clockLabels, storeClock } from './clock'
 import { CalcError } from './errors'
+import { EngineeringController } from './engineering-controller'
+import { isEngineeringTool } from './engineering-state'
 import { formatAnswer } from './format'
 import { keys } from './keys'
 import { GraphController } from './graph-controller'
@@ -83,6 +85,7 @@ export class Calculator {
   private readonly programs:ProgramController
   private readonly runtime:ProgramRuntime
   private readonly symbolic:CasController
+  readonly engineering:EngineeringController
   private catalogLetterJump=true
 
   constructor(
@@ -93,6 +96,7 @@ export class Calculator {
     casClient?:CasClient,
   ) {
     this.symbolic=new CasController(store,redraw,notice,casClient)
+    this.engineering=new EngineeringController(store,redraw)
     const key=(id:string,modifier:Modifier)=>this.graphKey(id,modifier)
     this.graph = new GraphController(store,key,notice)
     this.stats = new StatsController(store,key,token=>this.type(token),curve=>this.graph.drawTestCurve(curve))
@@ -122,6 +126,7 @@ export class Calculator {
   }
   restoreCas():void {this.symbolic.restored()}
   get casStatus():string {return this.symbolic.status}
+  openEngineeringMenu():void {this.openMenu('engineering')}
   moveSurface(yaw:number,pitch:number,scale:number):void {this.graph.moveSurface(yaw,pitch,scale)}
   touchGraphWindow():WindowValues|undefined {return this.graph.touchWindow()}
   moveGraphByTouch(base:WindowValues,from:Position,to:Position,scale:number,remember:boolean):boolean {
@@ -144,6 +149,10 @@ export class Calculator {
   }
 
   press(id: string, holdForSecond = false): void {
+    if (this.engineering.busy) {
+      if (id==='on') this.engineering.cancel()
+      return
+    }
     if(this.symbolic.busy) {
       if(id==='on')this.symbolic.cancel()
       return
@@ -214,6 +223,10 @@ export class Calculator {
       else if (screen.kind === 'stats') this.stats.press(id,modifier)
       else if (screen.kind === 'home') this.pressHome(id, modifier)
       else if (screen.kind === 'mode') this.pressMode(screen, id)
+      else if (screen.kind==='engineering') {
+        if (id==='clear') this.engineering.back()
+        else if (id==='enter') this.engineering.submit()
+      }
       else if (screen.kind === 'clock') this.pressClock(screen, id)
       else if (screen.kind === 'menu') this.pressMathMenu(screen, id, modifier)
       else if (screen.kind === 'pieces') this.pressPieces(screen, id)
@@ -675,6 +688,7 @@ export class Calculator {
         return
       }
       if(item?.action==='solver') {this.solver.open();return}
+      if(isEngineeringTool(item?.action)) {this.engineering.open(item.action);return}
       if(item?.submenu&&Object.hasOwn(menus,item.submenu)) {
         this.openMenu(item.submenu as MenuGroup,screen.fromGraph,screen.fromStats,screen.fromProgram)
         return

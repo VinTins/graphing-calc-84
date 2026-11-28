@@ -3,6 +3,7 @@ import { catalogFor,type CatalogOrigin } from './catalog'
 import { casSlice,isCasExpression } from './cas-state'
 import { clockLabels, type ClockDraft } from './clock'
 import { errorNames, type ErrorName } from './errors'
+import { engineeringSlice, isEngineeringTool, type EngineeringTool } from './engineering-state'
 import { matrixSlice } from './matrix-state'
 import { presentationStyles, type Presentation } from './format'
 import { menus, type MenuGroup } from './menus'
@@ -56,6 +57,7 @@ export type Screen =
   | { kind: 'solver' }
   | { kind:'program' }
   | { kind:'about' }
+  | { kind:'engineering';tool:EngineeringTool }
   | { kind:'programExport';selected:number }
   | { kind:'programFileError';message:string;offset:number }
   | {kind:'drawPen';x:string;y:string;down:boolean}
@@ -168,6 +170,7 @@ const screen: Slice<Screen> = {
   read(value) {
     const data = record(value)
     if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph' || data.kind === 'stats' || data.kind==='matrix'||data.kind==='solver'||data.kind==='program'||data.kind==='about') return { kind: data.kind }
+    if (data.kind==='engineering'&&isEngineeringTool(data.tool)) return {kind:'engineering',tool:data.tool}
     if(data.kind==='catalog'&&(data.origin==='home'||data.origin==='graph'||data.origin==='program')) {
       const help=data.help===undefined?undefined:record(data.help),draft=help?tokens(help.draft):undefined
       return {kind:'catalog',selected:index(data.selected,catalogFor(data.cas===true).length-1),origin:data.origin,
@@ -254,7 +257,8 @@ function index(value: unknown, maximum: number): number {
   return value
 }
 
-const slices = { home, memory, modes, screen, graph: graphSlice, stats: statsSlice, matrix:matrixSlice,solver:solverSlice,program:programSlice,cas:casSlice }
+const slices = { home, memory, modes, screen, graph: graphSlice, stats: statsSlice, matrix:matrixSlice,solver:solverSlice,
+  program:programSlice,cas:casSlice,engineering:engineeringSlice }
 
 export type CalculatorStore = StateStore<typeof slices>
 export const createCalculatorStore = (): CalculatorStore => new StateStore(slices)

@@ -4,6 +4,7 @@ import { Display } from './display'
 import { plotFrame } from './graph-math'
 import { bindGraphTouch } from './graph-touch'
 import { bindGraphSliders } from './slider-controls'
+import { bindEngineeringPanel } from './engineering-panel'
 import { createKeypad } from './keypad'
 import { bindNativeEntry } from './native-entry'
 import { openPersistence, type Persistence } from './persistence'
@@ -24,6 +25,7 @@ const programFileInput = element('#program-file', HTMLInputElement)
 let noticeTimer: number | undefined
 let persistence: Persistence | undefined
 let syncKeys:((modifier:Modifier)=>void)|undefined
+let paintEngineering:(()=>void)|undefined
 
 const calculator = new Calculator(store, {
   backup() {
@@ -46,7 +48,7 @@ const calculator = new Calculator(store, {
   saveProgram(name,data) {
     downloadFile(name+'.8xp',new Blob([data],{type:'application/octet-stream'}))
   },
-}, () => {display.refresh();syncKeys?.(calculator.modifier)}, showNotice)
+}, () => {display.refresh();syncKeys?.(calculator.modifier);paintEngineering?.()}, showNotice)
 const commitNativeEntry = bindNativeEntry(nativeEntry, calculator)
 const display = new Display(canvas, readout, nativeEntry, store, () => calculator.modifier,()=>calculator.casStatus)
 store.subscribe(() => display.refresh())
@@ -63,6 +65,9 @@ bindGraphTouch(canvas,{
   previous:()=>calculator.previousGraphByTouch(),
 })
 bindGraphSliders(element('#graph-sliders',HTMLDivElement),element('#slider-settings',HTMLDialogElement),calculator)
+const engineeringPanel=bindEngineeringPanel(element('.engineering-panel',HTMLElement),
+  element('.engineering-launch',HTMLButtonElement),calculator)
+paintEngineering=engineeringPanel.paint
 
 void start()
 
@@ -80,6 +85,11 @@ async function start() {
   calculator.resumeCas()
 
   syncKeys = createKeypad(keypad, (id, holdForSecond) => {
+    const modifier=holdForSecond?'second':calculator.modifier
+    if (engineeringPanel.key(id,modifier)) {
+      if (modifier!=='lock') calculator.clearModifier()
+      return
+    }
     commitNativeEntry()
     calculator.press(id, holdForSecond)
   }, () => store.state.modes.longPressSecond === 'ON')

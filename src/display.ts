@@ -4,6 +4,7 @@ import { catalogFor,catalogRows } from './catalog'
 import { catalogSyntax } from './catalog-help'
 import { clockLabels, clockText, dateText } from './clock'
 import { errorHelp } from './errors'
+import { engineeringTools } from './engineering-state'
 import { formatAnswer } from './format'
 import { GraphDisplay, graphStatus, HORIZONTAL_HOME_TOP } from './graph-display'
 import { GraphMath, type GraphHit } from './graph-math'
@@ -141,7 +142,7 @@ export class Display {
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     this.syncReadout(home, screen, modes)
-    if (screen.kind === 'off') return
+    if (screen.kind === 'off'||screen.kind==='engineering') return
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
     if(screen.kind==='about') {
@@ -304,6 +305,7 @@ export class Display {
 
   private syncReadout(home: HomeState, screen: Screen, modes: Modes): void {
     let status: string = screen.kind
+    if (screen.kind==='engineering') status=engineeringTools[screen.tool]
     if (screen.kind === 'error') status = 'ERR:' + screen.code
     else if (screen.kind === 'mem' || screen.kind === 'reset') status = menuItems[screen.kind][screen.selected]
     else if (screen.kind === 'menu') {

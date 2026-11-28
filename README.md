@@ -148,3 +148,13 @@ Turn **CAS** on and press **APPS**. The engineering commands are also in **CATAL
 - **ZOOM → ZoomFit** fits the displayed surface heights to the Z window. The X/Y bounds and camera stay in place.
 - **2nd → ZOOM (FORMAT)** switches between shaded and wireframe surfaces. Press **TRACE** to start in the middle of the grid and use the arrows to move one cell at a time. Press **TRACE** again to select the next enabled surface.
 - In landscape, the screen moves to the left and all keys fit into two groups on the right. Rotating preserves the open menu, current input, and graph. The 3D equations, window, camera, and trace are included in backups and restored offline.
+
+## M14 circuit and engineering tools
+
+Press **APPS**, then tap **ENGINEERING**. Choose a numbered tool with the keypad. Tap any field to type or paste, then tap **Calculate** or press **ENTER**. Engineering works with CAS off and after an offline reopen. Drafts and results are included in MEM backups.
+
+- **Ohm’s law & power** solves from any two of voltage, current, resistance, and power. **Voltage divider** uses the top and bottom resistors. **RC / RL time constants** gives τ and 5τ in seconds. Enter values in the units shown by the fields.
+- **Resistor color codes** converts between resistance with tolerance and four- or five-band colors.
+- **Laplace / Fourier** runs forward and inverse symbolic transforms in Giac. Open **Giac conventions** for the one-sided Laplace definition and the angular-frequency Fourier normalization. [Giac Fourier convention](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac/doc/en/cascmd_en/cascmd_en715.html)
+- **Boolean logic** simplifies expressions of up to six variables and shows every truth-table row. Use `not`, `and`, `xor`, and `or`.
+- **IEEE 754 viewer** shows the sign, exponent, and mantissa bits and the hex encoding of a decimal in single or double precision.

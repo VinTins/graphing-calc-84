@@ -12,8 +12,9 @@ import { initialFinance } from './finance'
 import { initialCas } from './cas-state'
 import { migrateCasCatalogSelection } from './catalog'
 import { casTabs } from './cas-commands'
+import { initialEngineering } from './engineering-state'
 
-export const SCHEMA_VERSION = 16
+export const SCHEMA_VERSION = 17
 
 export interface SavedState {
   schemaVersion: number
@@ -133,6 +134,9 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
       return [name,{...database,graph:upgrade(database.graph)}]
     }))
     return {schemaVersion:16,slices:{...slices,graph:upgrade(slices.graph),program:{...program,graphDatabases}}}
+  },
+  16(previous) {
+    return {schemaVersion:17,slices:{...record(previous.slices),engineering:initialEngineering()}}
   },
 }
 

@@ -19,6 +19,31 @@
           <input class="native-entry" type="text" aria-label="Calculator input" aria-describedby="readout"
             inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off"
             spellcheck="false" hidden />
+          <button type="button" class="engineering-launch" hidden>ENGINEERING</button>
+          <section class="engineering-panel" aria-labelledby="engineering-title" hidden>
+            <header>
+              <h2 id="engineering-title"></h2>
+              <button type="button" class="engineering-back">Back</button>
+            </header>
+            <div class="engineering-body">
+              <p class="engineering-notes" hidden></p>
+              <form>
+                <fieldset aria-label="Known values"></fieldset>
+                <div class="engineering-actions">
+                  <button type="submit" class="engineering-run">Calculate</button>
+                  <button type="button" class="engineering-cancel" hidden>Cancel</button>
+                  <output class="engineering-status"></output>
+                </div>
+              </form>
+              <div class="engineering-result" aria-label="Engineering result"></div>
+              <details hidden>
+                <summary>Giac conventions</summary>
+                <p>Laplace is one-sided. It integrates f(t)e^(−st) from t = 0 to infinity.</p>
+                <p>Fourier uses angular frequency ω in rad/s. The forward transform integrates f(t)e^(−iωt) over the real line. The inverse uses e^(+iωt) and multiplies the integral by 1/(2π). You can type w or ω.</p>
+                <p>Giac may return an unevaluated transform when it has no symbolic result.</p>
+              </details>
+            </div>
+          </section>
         </div>
         <div class="graph-sliders" id="graph-sliders" hidden>
           <select aria-label="Graph coefficient"></select>

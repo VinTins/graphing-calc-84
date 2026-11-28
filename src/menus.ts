@@ -7,12 +7,13 @@ import { colorCommands,drawCommands,drawStoreCommands,pointCommands,stringNames 
 import { statsVariables,tableVariables,windowVariables,zoomVariables } from './system-labels'
 import { financeFunctions,tvmFunctions,tvmKeys } from './finance'
 import { casLabel,casTabs,casToken } from './cas-commands'
+import { engineeringMenu, type EngineeringTool } from './engineering-state'
 
 export interface MenuItem {
   label: string
   token?: string
   template?: Template
-  action?:'solver'
+  action?:'solver'|EngineeringTool
   submenu?:string
   milestone?: DeferredMilestone
 }
@@ -39,14 +40,16 @@ const sum = template('Σ(', 'mp:sum', 'Σ(')
 const log = template('logBASE(', 'mp:log', 'logBASE(')
 
 const fracTab = { title: 'FRAC', items: [fraction, mixed, toggle, mixedToggle] }
-
 export const menus = {
-  cas:Object.entries(casTabs).map(([title,names])=>({title,items:names.map(name=>token(casToken(name),casLabel(name)))})),
+  cas:Object.entries(casTabs).map(([title,names])=>({
+    title,items:names.map(name=>token(casToken(name),casLabel(name))),
+  })),
   finance:[
     {title:'FINANCE',items:names(tvmFunctions[3],tvmFunctions[1],tvmFunctions[2],tvmFunctions[0],tvmFunctions[4],
       ...financeFunctions.map(name=>name+'('),'Pmt_End','Pmt_Bgn')},
     {title:'VARS',items:tvmKeys.map(label=>token('tvm:'+label,label))},
   ],
+  engineering:[{title:'ENGINEERING',items:engineeringMenu.map(([action,label])=>({action,label}))}],
   vars:[
     {title:'VARS',items:[sub('Window…','varWindow'),sub('Zoom…','varZoom'),sub('GDB…','varGdb'),
       sub('Picture & Background…','varPicture'),sub('Statistics…','varStats'),sub('Table…','varTable'),sub('String…','varString')]},

@@ -5,6 +5,7 @@ import { initialStats } from '../src/stats-state'
 import { initialSolver } from '../src/solver-state'
 import { initialPrograms } from '../src/program-state'
 import { initialCas } from '../src/cas-state'
+import { initialEngineering } from '../src/engineering-state'
 import { Calculator } from '../src/calculator'
 import { createCalculatorStore } from '../src/calculator-state'
 import { migrateSavedState, SCHEMA_VERSION } from '../src/migrations'
@@ -38,6 +39,7 @@ describe('entry mode migrations', () => {
       solver: initialSolver(),
       program: initialPrograms(),
       cas: initialCas(),
+      engineering: initialEngineering(),
       modes: { ...previous.slices.modes, entry: 'MATHPRINT', entryExplicit: false },
     })
     expect(previous.slices.modes.entry).toBe('CLASSIC')
