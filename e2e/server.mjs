@@ -9,6 +9,7 @@ const types = {
   '.html': 'text/html',
   '.js': 'text/javascript',
   '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
   '.json': 'application/manifest+json',
   '.png': 'image/png',
 }

@@ -4,17 +4,18 @@ import { expressionRows } from './mathprint-layout'
 import type { Modes } from './modes'
 import { solverVariables, type SolverState } from './solver-state'
 import { inputText } from './tokens'
+import { drawCaretBar, drawSelection, screenPalette, setScreenFont } from './screen-theme'
 
 export function paintSolver(ctx:CanvasRenderingContext2D,state:SolverState,memory:MemoryState,modes:Modes,
   measure:(text:string,size:number)=>number):void {
-  const ink='#e7f5eb', accent='#9ce6c7', muted='#a4c4b7'
+  const {text:ink, result:accent, muted, rule} = screenPalette(ctx)
   const text=(value:string,x:number,y:number,size=14,color=ink,max=287)=>{
-    ctx.font=size+'px monospace';ctx.fillStyle=color;ctx.fillText(value,x,y,max)
+    setScreenFont(ctx,size);ctx.fillStyle=color;ctx.fillText(value,x,y,max)
   }
-  const selected=(y:number,height:number)=>{ctx.fillStyle='#255250';ctx.fillRect(12,y,297,height)}
+  const selected=(y:number,height:number)=>drawSelection(ctx,12,y,297,height)
   const classic=state.entry==='CLASSIC'
   text('NUMERIC SOLVER',15,21,13,accent)
-  ctx.fillStyle='#305052';ctx.fillRect(15,31,290,1)
+  ctx.fillStyle=rule;ctx.fillRect(15,31,290,1)
   if(state.stage==='equation') {
     for(const row of classic?[1]:[0,1]) {
       const y=50+(classic?0:row)*73, active=state.row===row
@@ -29,8 +30,7 @@ export function paintSolver(ctx:CanvasRenderingContext2D,state:SolverState,memor
         box.draw(ctx,x,baseline)
         if(active&&box.caret) {
           const caret=box.caret
-          ctx.fillStyle=accent
-          ctx.fillRect(x+caret.x,baseline+caret.y+3,8,1.2)
+          drawCaretBar(ctx,x+caret.x,baseline+caret.y,caret.size)
         }
         baseline+=Math.max(18,box.below+box.above+3)
       }

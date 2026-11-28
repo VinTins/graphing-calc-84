@@ -1,3 +1,12 @@
+@font-face {
+  font-family: "Calc Inter";
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  font-feature-settings: "tnum" 1;
+}
+
 :root {
   color-scheme: dark;
   font-family: system-ui, sans-serif;
@@ -49,11 +58,13 @@ canvas {
   inline-size: min(100cqw, calc(100cqh * 4 / 3));
   block-size: auto;
   aspect-ratio: 4 / 3;
-  background: #102729;
+  background: #111318;
+  border: 1px solid #262a31;
   image-rendering: pixelated;
-  border-radius: 13px;
+  border-radius: 16px;
 }
 
+canvas[data-theme="CLASSIC LCD"] { background: #cad3b6; border-color: #6d7863; }
 canvas[data-surface] { touch-action: none; cursor: grab; }
 canvas[data-surface]:active { cursor: grabbing; }
 
@@ -155,13 +166,19 @@ canvas[data-surface]:active { cursor: grabbing; }
   margin-inline: auto;
   border-radius: 6px;
   padding: 6px 9px;
-  border: 1px solid #477674;
-  background: #193a3a;
-  color: #e7f5eb;
+  border: 1px solid #4aa3df;
+  background: #111318;
+  color: #e8ebf0;
   width: max-content;
   max-width: 92%;
-  font: 600 clamp(10px, 2.7vw, 13px)/1.25 system-ui, sans-serif;
+  font: 600 clamp(10px, 2.7vw, 13px)/1.25 "Calc Inter", sans-serif;
   text-align: center;
+}
+
+.display:has(canvas[data-theme="CLASSIC LCD"]) .banner {
+  border-color: #6d7863;
+  background: #cad3b6;
+  color: #20291f;
 }
 
 .update { top: 4px; cursor: pointer; touch-action: manipulation; }

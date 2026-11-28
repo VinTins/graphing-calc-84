@@ -18,13 +18,8 @@ import { buildStatPlot, plotIndices, type PlotSeries } from './stat-plots'
 import type { StatsState } from './stats-state'
 import { inputText } from './tokens'
 import { SurfaceDisplay, traceLabels } from './surface-display'
+import { drawCaretBar, drawScreenTabs, drawSelection, graphPaper, lightGraphCurves, screenPalette, setScreenFont } from './screen-theme'
 
-const background='#102729'
-const text='#e7f5eb'
-const muted='#a4c4b7'
-const highlight='#255250'
-const accent='#9ce6c7'
-const colors: Readonly<Record<string,string>> = {Gray:'#456365',Light:'#b5c8c3',Blue:'#72b9ff',Green:'#60dfad',White:'#edf4f1'}
 export const HORIZONTAL_HOME_TOP=161
 
 interface Frame { left:number; top:number; width:number; height:number }
@@ -73,6 +68,7 @@ export function graphStatus(graph:GraphState,modes:Modes): string {
 }
 
 export class GraphDisplay {
+  private get palette() { return screenPalette(this.ctx) }
   private cache?: PlotCache
   private scheduled?:PlotCache
   private readonly surface:SurfaceDisplay
@@ -89,7 +85,11 @@ export class GraphDisplay {
     else {
       const titles={equations:'Y=   '+modes.graph,window:'WINDOW',zoom:'ZOOM   MEMORY',
         format:'FORMAT',tableSetup:'TBLSET',table:'TABLE',calc:'CALCULATE',factors:'ZOOM FACTORS',styles:'GRAPH STYLE',tools:'GRAPH TOOLS'}
-      this.header(titles[panel],panel==='zoom'?(graph.view.column?'MEMORY':'ZOOM'):undefined)
+      if (panel==='zoom'&&modes.graph!=='3D') {
+        drawScreenTabs(this.ctx,['ZOOM','MEMORY'],graph.view.column)
+        this.ctx.fillStyle=this.palette.rule
+        this.ctx.fillRect(15,31,290,1)
+      } else this.header(titles[panel])
       if (panel==='equations') this.equations(graph,modes)
       else if (panel==='zoom') this.menu(graph.view.row,modes.graph==='3D'?surfaceZoomItems:graph.view.column?memoryZoomItems:zoomItems)
       else if (panel==='calc') this.menu(graph.view.row,calcForMode[modes.graph])
@@ -105,15 +105,15 @@ export class GraphDisplay {
 
   paintHorizontalHome(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,topActive:boolean): void {
     this.plot(graph,modes,memory,stats,matrices,topActive?'graph':'home')
-    this.label('HOME',15,HORIZONTAL_HOME_TOP-3,{size:10,color:topActive?muted:accent,bold:true})
-    this.ctx.fillStyle='#305052'
+    this.label('HOME',15,HORIZONTAL_HOME_TOP-3,{size:10,color:topActive?this.palette.muted:this.palette.accent,bold:true})
+    this.ctx.fillStyle=this.palette.rule
     this.ctx.fillRect(15,HORIZONTAL_HOME_TOP,290,1)
   }
 
   private label(value:string,x:number,y:number,style: {color?:string;size?:number;bold?:boolean;right?:boolean;max?:number} = {}): void {
     const ctx=this.ctx
-    ctx.font=(style.bold?'bold ':'')+(style.size??14)+'px monospace'
-    ctx.fillStyle=style.color??text
+    setScreenFont(ctx, style.size ?? 14, style.bold ? 600 : 400)
+    ctx.fillStyle=style.color??this.palette.text
     ctx.textAlign=style.right?'right':'left'
     if (style.max!==undefined) ctx.fillText(value,x,y,style.max)
     else ctx.fillText(value,x,y)
@@ -121,22 +121,22 @@ export class GraphDisplay {
   }
 
   private header(title:string, tab?:string): void {
-    this.label(title,15,21,{size:12,bold:true,color:muted})
-    if (tab) this.label(tab,305,21,{size:11,right:true,color:accent,bold:true})
-    this.ctx.fillStyle='#305052'
+    this.label(title,15,21,{size:12,bold:true,color:this.palette.muted})
+    if (tab) this.label(tab,305,21,{size:11,right:true,color:this.palette.accent,bold:true})
+    this.ctx.fillStyle=this.palette.rule
     this.ctx.fillRect(15,31,290,1)
   }
 
   private row(y:number,label:string,selected:boolean,right?:string): void {
-    if (selected) { this.ctx.fillStyle=highlight; this.ctx.fillRect(11,y-16,298,20) }
-    this.label(label,15,y,{size:15})
-    if (right) this.label(right,303,y,{color:accent,size:14,right:true,max:178})
+    if (selected) drawSelection(this.ctx,11,y-16,298,20)
+    this.label(label,18,y,{size:15,max:right?112:287})
+    if (right) this.label(right,303,y,{color:selected?this.palette.result:this.palette.accent,size:14,right:true,max:178})
   }
 
   private menu(row:number,options:readonly string[]): void {
     const start=Math.max(0,row-8)
     options.slice(start,start+9).forEach((name,index)=>this.row(52+index*21,menuLabel(index+start)+':'+name,row===index+start))
-    if (options.length>start+9) this.label('↓',304,231,{size:12,right:true,color:muted})
+    if (options.length>start+9) this.label('↓',304,231,{size:12,right:true,color:this.palette.muted})
   }
 
   private equations(graph:GraphState,modes:Modes): void {
@@ -154,31 +154,27 @@ export class GraphDisplay {
       const active=box.find(item=>item.caret)??box[0]
       const height=Math.max(22,Math.ceil(active.above+active.below+6))
       const y=top+active.above+1
-      if (selected) {
-        this.ctx.fillStyle=highlight
-        const left=view.column===0?11 : view.column===1?31:91
-        const width=view.column===0?18:view.column===1?55:218
-        this.ctx.fillRect(left,top,width,height-1)
-      }
-      const brush=graphColors[equation.color]
+      if (selected) drawSelection(this.ctx,11,top,298,height-1)
+      const brush=this.palette.curves[equation.color]
       this.label(modes.graph==='3D'?'▧':style.startsWith('dot')?'·':style.startsWith('shade')?'▧':style==='thick'?'━':'─',14,y,{color:brush,bold:true})
-      this.label(names[index]+(equation.enabled?'=':':'),33,y,{color:equation.enabled?accent:muted,size:13,max:55,bold:true})
+      this.label(names[index]+(equation.enabled?'=':':'),33,y,
+        {color:equation.enabled?this.palette.result:selected?this.palette.input:this.palette.muted,size:13,max:55,bold:true})
+      if (selected && view.column < 2) {
+        this.ctx.fillStyle=this.palette.accent
+        this.ctx.fillRect(view.column===0?16:33,y+3,view.column===0?10:50,2)
+      }
       this.ctx.save()
       this.ctx.beginPath()
       this.ctx.rect(91,top,214,240-top)
       this.ctx.clip()
-      this.ctx.fillStyle=text
+      this.ctx.fillStyle=this.palette.text
       const x=94-(active.caret?Math.max(0,active.caret.x+10-210):0)
       active.draw(this.ctx,x,y)
-      if (active.caret) {
-        this.ctx.fillStyle=accent
-        this.ctx.globalAlpha=.7
-        this.ctx.fillRect(x+active.caret.x,y+active.caret.y-active.caret.size*.78,active.caret.size*.56,active.caret.size)
-      }
+      if (active.caret) drawCaretBar(this.ctx,x+active.caret.x,y+active.caret.y,active.caret.size)
       this.ctx.restore()
       top+=height
     }
-    if (top>224 || start>0) this.label('↕',307,228,{right:true,color:muted,size:11})
+    if (top>224 || start>0) this.label('↕',307,228,{right:true,color:this.palette.muted,size:11})
   }
 
   private form(graph:GraphState,modes:Modes,panel:'window'|'factors'|'tableSetup'|'styles'): void {
@@ -200,15 +196,15 @@ export class GraphDisplay {
         for (const [column,option] of ['Auto','Ask'].entries()) {
           const x=173+column*68
           if (current&&view.column===column) {
-            this.ctx.strokeStyle=muted
+            this.ctx.strokeStyle=this.palette.muted
             this.ctx.strokeRect(x-4,y-13,49,17)
           }
-          this.label(option,x,y,{color:option===value?accent:muted})
+          this.label(option,x,y,{color:option===value?this.palette.accent:current?this.palette.input:this.palette.muted})
         }
       } else this.row(y,name,current,current&&view.draft?inputText(view.draft):value)
     })
     if (panel==='styles') {
-      this.ctx.fillStyle=graphColors[style?.color??0]
+      this.ctx.fillStyle=this.palette.curves[style?.color??0]
       this.ctx.fillRect(222,modes.graph==='3D'?62:98,82,4)
     }
   }
@@ -219,15 +215,17 @@ export class GraphDisplay {
     const start=Math.max(0,spec.row-4)
     fields.slice(start,start+5).forEach((field,index)=>{
       const y=48+index*38
-      this.label(field.label,15,y,{size:11,color:muted,bold:true})
-      let x=15
+      const selected=spec.row===start+index
+      if (selected) drawSelection(this.ctx,11,y-12,298,32)
+      this.label(field.label,18,y,{size:11,color:selected?this.palette.input:this.palette.muted,bold:true})
+      let x=18
       field.values.forEach((value,column)=>{
         const width=this.measure(value,12)
         if (spec.row===start+index&&spec.column===column) {
-          this.ctx.fillStyle=highlight
-          this.ctx.fillRect(x-3,y+1,width+6,17)
+          this.ctx.fillStyle=this.palette.accent
+          this.ctx.fillRect(x,y+17,width,2)
         }
-        this.label(value,x,y+14,{size:12,color:graph.format[field.key]===value?accent:text})
+        this.label(value,x,y+14,{size:12,color:graph.format[field.key]===value?this.palette.result:selected?this.palette.input:this.palette.muted})
         x+=width+11
       })
     })
@@ -316,8 +314,8 @@ export class GraphDisplay {
     const start=follows?Math.floor(new D(graph.plot?.parameter??table.start).minus(table.start).div(table.step).toNumber())-2:
       (view.row<0?view.row:Math.max(0,view.row-rowCount+1))
     const labels=[parameterName[modes.graph],...columns.map(col=>col.name)]
-    for (let i=0;i<labels.length;i++) this.label(labels[i],area.left+i*cellWidth+5,area.top+11,{size:11,color:accent,bold:true,max:cellWidth-6})
-    this.ctx.fillStyle='#305052'
+    for (let i=0;i<labels.length;i++) this.label(labels[i],area.left+i*cellWidth+5,area.top+11,{size:11,color:this.palette.accent,bold:true,max:cellWidth-6})
+    this.ctx.fillStyle=this.palette.rule
     this.ctx.fillRect(area.left,area.top+15,area.width,1)
     for (let i=0;i<rowCount;i++) {
       const row=start+i
@@ -339,7 +337,7 @@ export class GraphDisplay {
         const x=area.left+n*cellWidth
         const y=area.top+31+i*19
         const selected=!follows&&row===view.row&&column===current
-        if (selected) {this.ctx.fillStyle=highlight;this.ctx.fillRect(x,y-14,cellWidth,17)}
+        if (selected) drawSelection(this.ctx,x,y-14,cellWidth,17)
         const value=values[n]
         const label=selected&&view.draft?inputText(view.draft):value==='ERR'?value:value?formatAnswer(value,modes):''
         this.label(label,x+5,y,{size:layout==='full'?13:10,max:cellWidth-7})
@@ -366,11 +364,14 @@ export class GraphDisplay {
     ctx.beginPath()
     ctx.rect(frame.left,frame.top,frame.width,frame.height)
     ctx.clip()
-    ctx.fillStyle=format.background==='Light'?'#b6c5bd':format.background==='Dark'?'#102124':background
+    const light = format.background==='Light' && modes.screenTheme==='MODERN'
+    const colors = light ? {Gray:'#59635D',Light:'#414A45',Blue:'#24578A',Green:'#285D39',White:'#FFFFFF'}
+      : {Gray:this.palette.border,Light:this.palette.axis,Blue:this.palette.curves[0],Green:this.palette.curves[2],White:this.palette.result}
+    ctx.fillStyle = graphPaper(ctx, format.background)
     ctx.fillRect(frame.left,frame.top,frame.width,frame.height)
     const xx=ticks(xi,xa,new D(w.Xscl))
     const yy=ticks(yi,ya,new D(w.Yscl))
-    ctx.strokeStyle=colors[format.gridColor]
+    ctx.strokeStyle=format.gridColor==='Gray'&&!light?this.palette.grid:colors[format.gridColor]
     ctx.fillStyle=ctx.strokeStyle
     if (format.grid==='GridLine') {
       for (const value of xx) this.line(px(value),frame.top,px(value),frame.top+frame.height)
@@ -379,19 +380,19 @@ export class GraphDisplay {
       for (const x of xx) for (const y of yy) ctx.fillRect(px(x),py(y),1,1)
     }
     if (format.axes!=='AxesOff') {
-      ctx.strokeStyle=format.background==='Light'&&format.axes==='Light'?'#273837':colors[format.axes]
+      ctx.strokeStyle=colors[format.axes]
       const x=px(new D(0)), y=py(new D(0))
       this.line(frame.left,y,frame.left+frame.width,y)
       this.line(x,frame.top,x,frame.top+frame.height)
       for (const point of xx) this.line(px(point),y-2,px(point),y+2)
       for (const point of yy) this.line(x-2,py(point),x+2,py(point))
       if (format.labels==='LabelOn') {
-        this.label('x',frame.left+frame.width-9,Math.max(frame.top+10,Math.min(y-4,frame.top+frame.height-5)),{size:9,color:'#456365'})
-        this.label('y',Math.max(frame.left+2,Math.min(x+5,frame.left+frame.width-8)),frame.top+9,{size:9,color:'#456365'})
+        this.label('x',frame.left+frame.width-9,Math.max(frame.top+10,Math.min(y-4,frame.top+frame.height-5)),{size:9,color:light?'#414A45':this.palette.muted})
+        this.label('y',Math.max(frame.left+2,Math.min(x+5,frame.left+frame.width-8)),frame.top+9,{size:9,color:light?'#414A45':this.palette.muted})
       }
     }
     if (modes.graph==='SEQ'&&format.sequence==='Web') {
-      ctx.strokeStyle='#466465'
+      ctx.strokeStyle=colors.Gray
       const low=D.min(xi,yi), high=D.max(xa,ya)
       this.line(px(low),py(low),px(high),py(high))
     }
@@ -404,7 +405,7 @@ export class GraphDisplay {
     for (const [curve,series] of points) {
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,curve)]
       const style=graphStyles[equation.style===0 ? (modes.style==='THICK'?1:modes.style==='DOT-THICK'?7:modes.style==='DOT-THIN'?6:0) : equation.style]
-      const colored=graphColors[equation.color]
+      const colored=light?lightGraphCurves[equation.color]:this.palette.curves[equation.color]
       const drawing=style==='animate'||style==='path'
       const index=drawing?animated++:0
       const wait=modes.plot==='SEQUENTIAL'?index*800:0
@@ -451,11 +452,12 @@ export class GraphDisplay {
       ctx.stroke()
       if (style==='path'&&prior) ctx.fillRect(prior.px-2,prior.py-2,4,4)
     }
-    for (const series of statPlots) this.drawStatPlot(series,px,py)
-    if(density&&stats.shade) this.drawDensity(density.points,stats.shade,px,py)
+    const brushes = light ? lightGraphCurves : this.palette.curves
+    for (const series of statPlots) this.drawStatPlot(series,px,py,brushes[series.plot.color])
+    if(density&&stats.shade) this.drawDensity(density.points,stats.shade,px,py,brushes)
     if (plot?.visible) {
       const x=px(new D(plot.x)),y=py(new D(plot.y))
-      ctx.strokeStyle='#efad61'
+      ctx.strokeStyle=light?'#674414':this.palette.accent
       ctx.lineWidth=1
       if (plot.anchor) {
         const ax=px(new D(plot.anchor[0])), ay=py(new D(plot.anchor[1]))
@@ -480,24 +482,24 @@ export class GraphDisplay {
     const prompt=graphPrompt(plot,modes.graph)
     if (plot.visible&&plot.curve>=10) {
       const series=statPlots.find(item=>item.index===plot.curve-10)
-      if(series) this.label('Plot'+(series.index+1)+' '+series.plot.type,18,42,{size:10,color:accent,max:split?142:290})
+      if(series) this.label('Plot'+(series.index+1)+' '+series.plot.type,18,42,{size:10,color:this.palette.accent,max:split?142:290})
     } else if (format.expressions==='ExprOn'&&plot.visible&&points.size) {
       const name=new GraphMath(graph,modes,{...memory,matrices},stats).label(plot.curve)
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,plot.curve)]
-      this.label(name+'='+inputText(equation?.tokens??[]),18,42,{size:10,color:accent,max:split?142:290})
+      this.label(name+'='+inputText(equation?.tokens??[]),18,42,{size:10,color:this.palette.accent,max:split?142:290})
     }
     const footer=plot.result?plot.result.label+'='+formatAnswer(plot.result.amount,modes):
       prompt+(graph.view.draft?' '+inputText(graph.view.draft):'') || (density?'area='+formatAnswer(density.area,modes):'')
     const coords=plot.visible&&format.coordVisible==='CoordOn'?this.coordinates(plot.x,plot.y,plot.parameter,graph,modes):''
-    this.label(footer||coords,15,horizontal?137:225,{size:11,color:accent,max:290})
-    if (footer&&coords) this.label(coords,15,horizontal?148:237,{size:10,color:muted,max:290})
+    this.label(footer||coords,15,horizontal?137:225,{size:11,color:this.palette.accent,max:290})
+    if (footer&&coords) this.label(coords,15,horizontal?148:237,{size:10,color:this.palette.muted,max:290})
   }
 
-  private drawDensity(points:Point[],shade:NonNullable<StatsState['shade']>,px:(x:Decimal)=>number,py:(y:Decimal)=>number):void {
+  private drawDensity(points:Point[],shade:NonNullable<StatsState['shade']>,px:(x:Decimal)=>number,py:(y:Decimal)=>number,brushes:readonly string[]):void {
     const spec=shadeSpec(shade)
     if(!spec||!points.length)return
     const ctx=this.ctx
-    ctx.strokeStyle=graphColors[Math.max(0,(spec.color??10)-10)%graphColors.length]
+    ctx.strokeStyle=brushes[Math.max(0,(spec.color??10)-10)%graphColors.length]
     ctx.fillStyle=ctx.strokeStyle
     ctx.lineWidth=1.4
     const ranges:[[Decimal,Decimal],...[Decimal,Decimal][]]=[[spec.lower,spec.upper]]
@@ -520,9 +522,9 @@ export class GraphDisplay {
     ctx.stroke()
   }
 
-  private drawStatPlot(series:PlotSeries,px:(x:Decimal)=>number,py:(y:Decimal)=>number):void {
+  private drawStatPlot(series:PlotSeries,px:(x:Decimal)=>number,py:(y:Decimal)=>number,color:string):void {
     const ctx=this.ctx
-    ctx.strokeStyle=graphColors[series.plot.color]
+    ctx.strokeStyle=color
     ctx.fillStyle=ctx.strokeStyle
     ctx.lineWidth=1
     if(series.bars) {
@@ -561,6 +563,10 @@ export class GraphDisplay {
 
   private line(x1:number,y1:number,x2:number,y2:number): void {
     const ctx=this.ctx
+    // Align axis and grid strokes with the high-DPI backing pixels.
+    const half = .5 / ctx.getTransform().a
+    if (x1 === x2) x1 = x2 = Math.floor(x1) + half
+    if (y1 === y2) y1 = y2 = Math.floor(y1) + half
     ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()
   }
 

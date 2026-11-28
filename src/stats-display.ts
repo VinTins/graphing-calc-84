@@ -1,15 +1,14 @@
 import { formatAnswer } from './format'
-import { graphColors, type WindowValues } from './graph-state'
+import type { WindowValues } from './graph-state'
 import { menuLabel } from './menus'
 import type { Modes } from './modes'
 import { D } from './numbers'
+import { drawCaretBar, drawScreenTabs, drawSelection, screenPalette, setScreenFont } from './screen-theme'
 import { hasStatDraw, visibleStatFields } from './stat-commands'
 import { scatterData } from './stat-plots'
 import { plotItems, plotRows, pointTokens, statMenuItems, statTabs, storedNames } from './stats-controller'
 import type { StatsState } from './stats-state'
 import { inputText } from './tokens'
-
-const accent='#9ce6c7', text='#e7f5eb', muted='#a4c4b7', highlight='#255250'
 
 export function statsStatus(stats:StatsState):string {
   const {view}=stats
@@ -33,22 +32,23 @@ export function statsStatus(stats:StatsState):string {
 }
 
 export class StatsDisplay {
+  private get palette() { return screenPalette(this.ctx) }
+
   constructor(private readonly ctx:CanvasRenderingContext2D) {}
 
-  private label(content:string,x:number,y:number,size=14,color=text,max=290):void {
-    this.ctx.font=size+'px monospace'
+  private label(content:string,x:number,y:number,size=14,color=this.palette.text,max=290):void {
+    setScreenFont(this.ctx, size)
     this.ctx.fillStyle=color
     this.ctx.fillText(content,x,y,max)
   }
 
   private highlight(x:number,y:number,width:number,height=18):void {
-    this.ctx.fillStyle=highlight
-    this.ctx.fillRect(x,y,width,height)
+    drawSelection(this.ctx,x,y,width,height)
   }
 
   private header(title:string):void {
-    this.label(title,15,21,12,accent)
-    this.ctx.fillStyle='#305052'
+    this.label(title,15,21,12,this.palette.accent)
+    this.ctx.fillStyle=this.palette.rule
     this.ctx.fillRect(15,31,290,1)
   }
 
@@ -58,8 +58,8 @@ export class StatsDisplay {
       const y=52+i*21
       if(i+start===selected) this.highlight(11,y-14,298)
       if(value) {
-        this.label(label,15,y,14,text,112)
-        this.label(value,135,y,14,accent,169)
+        this.label(label,15,y,14,this.palette.text,112)
+        this.label(value,135,y,14,i+start===selected?this.palette.result:this.palette.accent,169)
       } else this.label(label,15,y)
     })
   }
@@ -74,23 +74,24 @@ export class StatsDisplay {
       const index=left+i,name=columns[index], x=15+i*98
       const isColumn=index===view.column
       if(isColumn&&view.row===-1) this.highlight(x-4,37,96)
-      this.label(name??'NAME',x,51,13,accent,90)
+      this.label(name??'NAME',x,51,13,this.palette.accent,90)
       for(let j=0;j<7;j++) {
         const row=start+j,y=72+18*j
         if(isColumn&&view.row===row) this.highlight(x-4,y-13,96)
         const value=lists[name]?.[row]
-        if(value!==undefined) this.label(formatAnswer(value,modes),x,y,13,text,90)
-        else if(row===(lists[name]?.length??0)&&name) this.label('—',x,y,13,muted,90)
+        if(value!==undefined) this.label(formatAnswer(value,modes),x,y,13,this.palette.text,90)
+        else if(row===(lists[name]?.length??0)&&name) this.label('—',x,y,13,
+          isColumn&&view.row===row?this.palette.input:this.palette.muted,90)
       }
     }
-    this.ctx.fillStyle='#305052'
+    this.ctx.fillStyle=this.palette.rule
     this.ctx.fillRect(15,189,290,1)
     const name=columns[view.column]
     const prefix=view.row===-1?'Name':(name??'')+'('+(view.row+1)+')'
     const tokens=view.draft
     const value=tokens?inputText(tokens):lists[name]?.[view.row]??''
-    this.label(prefix+'='+value,15,214,14,accent)
-    if(tokens) this.label('▴',Math.min(297,15+(prefix.length+1+inputText(tokens.slice(0,view.cursor)).length)*8.43),229,10,muted)
+    this.label(prefix+'='+value,15,214,14,this.palette.accent)
+    if(tokens) drawCaretBar(this.ctx,Math.min(297,15+this.ctx.measureText(prefix+'='+inputText(tokens.slice(0,view.cursor))).width),214,14)
   }
 
   private selectPlot(stats:StatsState):void {
@@ -104,10 +105,10 @@ export class StatsDisplay {
     points.forEach(([xd,yd],i)=>{
       const x=25+new D(xd).minus(lowX).div(sx).toNumber()*267
       const y=189-new D(yd).minus(lowY).div(sy).toNumber()*139
-      this.ctx.strokeStyle=i===view.row?'#efad61':accent
+      this.ctx.strokeStyle=i===view.row?this.palette.marker:this.palette.accent
       this.ctx.strokeRect(x-3,y-3,6,6)
     })
-    this.label(statsStatus(stats),15,223,14,accent)
+    this.label(statsStatus(stats),15,223,14,this.palette.accent)
   }
 
   private interactivePlot(stats:StatsState,window:WindowValues):void {
@@ -120,18 +121,18 @@ export class StatsDisplay {
     const ctx=this.ctx
     ctx.save()
     ctx.beginPath();ctx.rect(17,44,287,148);ctx.clip()
-    ctx.strokeStyle='#456365'
+    ctx.strokeStyle=this.palette.axis
     ctx.beginPath();ctx.moveTo(17,py(new D(0)));ctx.lineTo(304,py(new D(0)));ctx.moveTo(x(new D(0)),44);ctx.lineTo(x(new D(0)),192);ctx.stroke()
     const [,,cursorX,cursorY,valuesX,valuesY]=view.fields
     const dataX=pointTokens(valuesX??[]).map(read),dataY=pointTokens(valuesY??[]).map(read)
-    ctx.strokeStyle=accent
+    ctx.strokeStyle=this.palette.accent
     dataX.forEach((value,index)=>ctx.strokeRect(x(value)-2,py(dataY[index])-2,4,4))
     const px=x(read(cursorX)), cy=py(read(cursorY))
-    ctx.strokeStyle='#efad61'
+    ctx.strokeStyle=this.palette.marker
     ctx.beginPath();ctx.moveTo(px-5,cy);ctx.lineTo(px+5,cy);ctx.moveTo(px,cy-5);ctx.lineTo(px,cy+5);ctx.stroke()
     ctx.restore()
-    this.label('X='+inputText(cursorX)+'  Y='+inputText(cursorY),15,211,12,accent)
-    this.label('ENTER to drop a point'+(view.command==='Manual-Fit'?'':'  ·  CLEAR to fit'),15,230,11,muted)
+    this.label('X='+inputText(cursorX)+'  Y='+inputText(cursorY),15,211,12,this.palette.accent)
+    this.label('ENTER to drop a point'+(view.command==='Manual-Fit'?'':'  ·  CLEAR to fit'),15,230,11,this.palette.muted)
   }
 
   paint(stats:StatsState,modes:Modes,window:WindowValues):void {
@@ -140,7 +141,9 @@ export class StatsDisplay {
     if(view.panel==='fit'&&view.command==='Select') {this.selectPlot(stats);return}
     if(view.panel==='fit') {this.interactivePlot(stats,window);return}
     if(view.panel==='menu') {
-      this.header('STAT    '+statTabs[view.tab])
+      drawScreenTabs(this.ctx,statTabs,view.tab)
+      this.ctx.fillStyle=this.palette.rule
+      this.ctx.fillRect(15,31,290,1)
       this.rows(statMenuItems[view.tab].map((name,i)=>[menuLabel(i)+':'+name,'']),view.row)
     } else if(view.panel==='plotMenu') {
       this.header('STAT PLOT')
@@ -150,7 +153,7 @@ export class StatsDisplay {
       if(!plot)return
       this.header('Plot'+(view.column+1))
       this.rows(plotRows(plot),view.row)
-      this.ctx.fillStyle=graphColors[plot.color]
+      this.ctx.fillStyle=this.palette.curves[plot.color]
       this.ctx.fillRect(216,147,62,4)
     } else if(view.panel==='names') {
       this.header('LIST NAMES')

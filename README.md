@@ -48,6 +48,10 @@ Open the app once online before using it in airplane mode. To move your data to 
 
 Keep history after CLEAR is ON by default in MODE. Press CLEAR on a blank line to hide prior calculations. Press ↑ to browse the last 100 input/answer pairs and ENTER to paste a selection. The history is saved offline, included in backups, and cleared by RAM reset. OFF follows the device's history actions, including CLEAR deleting a highlighted pair and list answers staying in history. Empty-line CLEAR still hides the screen in both settings.
 
+## Screen theme
+
+**MODE → Screen theme** offers **MODERN** and **CLASSIC LCD**. Choose a theme with the arrows and press **ENTER** to apply it. The setting is saved offline and included in MEM backups. Older saves start with Modern. The app bundles Inter under the [SIL Open Font License](public/fonts/Inter-OFL.txt).
+
 ## M3 graphing shortcuts
 
 - Use **Y=** to enter an equation and **GRAPH** to plot it. In the Y= editor, move left to the **=** column and press **ENTER** to toggle the curve. The first column opens the style and color settings.

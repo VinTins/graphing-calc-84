@@ -1,5 +1,6 @@
 import { END, FIELD, isTemplate, type Template } from './templates'
 import { glyph } from './tokens'
+import { setScreenFont } from './screen-theme'
 
 export interface Caret { x: number; y: number; size: number }
 export interface Box {
@@ -9,15 +10,15 @@ export interface Box {
   caret?: Caret
   draw(ctx: CanvasRenderingContext2D, x: number, baseline: number): void
 }
-type Measure = (text: string, size: number) => number
+type Measure = (text: string, size: number, weight?: number) => number
 interface Placed { box: Box; x: number; y: number }
 
-export function textBox(text: string, size: number, measure: Measure, active = false): Box {
+export function textBox(text: string, size: number, measure: Measure, active = false, weight = 400): Box {
   return {
-    width: measure(text, size), above: size * .8, below: size * .24,
+    width: measure(text, size, weight), above: size * .8, below: size * .24,
     ...(active ? { caret: { x: 0, y: 0, size } } : {}),
     draw(ctx, x, y) {
-      ctx.font = size + 'px monospace'
+      setScreenFont(ctx, size, weight)
       ctx.fillText(text, x, y)
     },
   }
@@ -97,6 +98,7 @@ class Typesetter {
     private readonly tokens: readonly string[],
     private readonly cursor: number | undefined,
     private readonly measure: Measure,
+    private readonly weight: number,
   ) {}
 
   rows(size: number, maximum: number): Box[] {
@@ -112,11 +114,11 @@ class Typesetter {
       if (isTemplate(token)) {
         const box = this.structured(token, size)
         items.push(active ? { ...box, caret: { x: 0, y: 0, size } } : box)
-      } else items.push(textBox(glyph(token), size, this.measure, active))
+      } else items.push(textBox(glyph(token), size, this.measure, active, this.weight))
       token = this.tokens[this.index]
     }
     if (!items.length && !root) {
-      const marker = textBox(' ', size, this.measure, this.index === this.cursor)
+      const marker = textBox(' ', size, this.measure, this.index === this.cursor, this.weight)
       items.push(decorate(marker, (ctx, x, y) => {
         ctx.save()
         ctx.globalAlpha = .45
@@ -125,7 +127,7 @@ class Typesetter {
         ctx.restore()
       }))
     } else if (this.index === this.cursor) {
-      const caret = textBox('', size, this.measure, true)
+      const caret = textBox('', size, this.measure, true, this.weight)
       items.push({ ...caret, width: size * .65 })
     }
     return items
@@ -145,7 +147,7 @@ class Typesetter {
     if (this.tokens[this.index] === END) this.index++
 
     const [first, second, third, fourth] = fields
-    const text = (value: string, font = size) => textBox(value, font, this.measure)
+    const text = (value: string, font = size) => textBox(value, font, this.measure, false, this.weight)
     if (kind === 'mp:pow') {
       return place([{ box: first, x: 0, y: -size * .53 }], first.width + 1, size)
     }
@@ -210,36 +212,38 @@ class Typesetter {
 
 export function expressionRows(
   tokens: readonly string[], cursor: number | undefined,
-  measure: Measure, maximum: number, mathPrint: boolean, size = 17,
+  measure: Measure, maximum: number, mathPrint: boolean, size = 17, weight = 400,
 ): Box[] {
-  if (mathPrint) return new Typesetter(tokens, cursor, measure).rows(size, maximum)
-  const items = tokens.map((token, index) => textBox(glyph(token), size, measure, cursor === index))
+  if (mathPrint) return new Typesetter(tokens, cursor, measure, weight).rows(size, maximum)
+  const items = tokens.map((token, index) => textBox(glyph(token), size, measure, cursor === index, weight))
   if (cursor === tokens.length) {
-    const end = textBox('', size, measure, true)
+    const end = textBox('', size, measure, true, weight)
     items.push({ ...end, width: size * .65 })
   }
   return wrap(items, size, maximum)
 }
 
-export function answerRows(answer: string, measure: Measure, width: number, mathPrint: boolean): Box[] {
+export function answerRows(answer: string, measure: Measure, width: number, mathPrint: boolean,
+  size = 17, weight = 400): Box[] {
   if(answer.startsWith('[[')&&answer.endsWith(']]')) {
     const rows=answer.slice(2,-2).split('][').map(row=>row.split(' '))
-    const size=14, gap=8
-    const widths=rows[0].map((_,column)=>Math.max(...rows.map(row=>measure(row[column],size))))
-    const available=width-2*measure('[',size)
+    const gap=8
+    size = Math.min(16, size - 3)
+    const widths=rows[0].map((_,column)=>Math.max(...rows.map(row=>measure(row[column],size,weight))))
+    const available=width-2*measure('[',size,weight)
     let displayed=0,used=0
     while(displayed<widths.length&&used+widths[displayed]+gap<available)used+=widths[displayed++]+gap
-    if(displayed<widths.length&&used+measure('…',size)>available&&displayed>1)used-=widths[--displayed]+gap
-    const bracket=measure('[',size)
+    if(displayed<widths.length&&used+measure('…',size,weight)>available&&displayed>1)used-=widths[--displayed]+gap
+    const bracket=measure('[',size,weight)
     return rows.map(row=>{
-      const items:Placed[]=[{box:textBox('[',size,measure),x:0,y:0}]
+      const items:Placed[]=[{box:textBox('[',size,measure,false,weight),x:0,y:0}]
       let x=bracket
       for(let c=0;c<displayed;c++) {
-        const box=textBox(row[c],size,measure)
+        const box=textBox(row[c],size,measure,false,weight)
         items.push({box,x:x+widths[c]-box.width,y:0})
         x+=widths[c]+gap
       }
-      const end=textBox(displayed<widths.length?'…]':']',size,measure)
+      const end=textBox(displayed<widths.length?'…]':']',size,measure,false,weight)
       items.push({box:end,x,y:0})
       return place(items,x+end.width,size)
     })
@@ -249,11 +253,11 @@ export function answerRows(answer: string, measure: Measure, width: number, math
     const [, sign, whole, numerator, denominator] = matched
     const tokens = [...(sign ? ['neg'] : []), ...(whole?.split('') ?? []), 'mp:frac',
       ...numerator, FIELD, ...denominator, END]
-    return expressionRows(tokens, undefined, measure, width, true)
+    return expressionRows(tokens, undefined, measure, width, true, size, weight)
   }
   const polar = /^(.*e)\^\(([^)]+)\)$/u.exec(answer)
   if (mathPrint && polar) {
-    return expressionRows([...polar[1], 'mp:pow', ...polar[2], END], undefined, measure, width, true)
+    return expressionRows([...polar[1], 'mp:pow', ...polar[2], END], undefined, measure, width, true, size, weight)
   }
-  return wrap(Array.from(answer, char => textBox(char, 17, measure)), 17, width)
+  return wrap(Array.from(answer, char => textBox(char, size, measure, false, weight)), size, width)
 }

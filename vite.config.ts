@@ -14,7 +14,7 @@ export default defineConfig(({ command, isPreview }) => ({
       injectRegister: false,
       includeAssets: ['apple-touch-icon.png'],
       workbox: {
-        globPatterns: ['**/*.{html,js,css,json,png,wasm,txt}'],
+        globPatterns: ['**/*.{html,js,css,json,png,wasm,txt,woff2}'],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,

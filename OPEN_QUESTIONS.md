@@ -92,3 +92,7 @@ The supplied key map and test expectations define the app. Use the [version 5.8.
 - **How are the surfaces drawn?** Sample in decimal arithmetic and cache the mesh between camera changes. The canvas uses orthographic projection and fills the triangles from back to front. Intersecting surfaces can overlap approximately at triangle boundaries.
 - **How is the landscape keypad grouped?** Put the first five portrait rows with the direction pad in the left keypad group and the last five rows in the right group. The layout respects safe-area insets and keeps the same buttons and calculator state on rotation.
 - **How was the 33 ms target checked?** Measured 54 warmed rotations of `0.05(X²+Y²)` on a shaded 20 × 20 grid in Edge at a 390 × 844 mobile viewport, 3× device pixel ratio, and 4× CPU throttling on a Ryzen 7 7700. The 95th-percentile synchronous redraw was 5.3 ms. Physical-phone timing remains unverified.
+
+## Display refresh
+
+- **Does Classic LCD change how math is entered?** Classic LCD is an appearance setting with gray-green paper and dark monospace text. The separate Entry setting still controls Classic or MathPrint math entry. The graph's existing FORMAT background and color options remain available with both themes.
