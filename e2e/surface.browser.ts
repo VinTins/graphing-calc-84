@@ -81,3 +81,18 @@ test('restores the 3D window, equation, camera and trace offline and from MEM ba
   await expect(read(restored)).toHaveAttribute('data-graph-z','5')
   await expect(read(restored)).toHaveAttribute('data-surface-yaw','30')
 })
+
+test('fits the saddle to its height range through 3D ZOOM and saves the fitted window',async({page,context})=>{
+  await paraboloid(page)
+  await context.setOffline(true)
+  await press(page,'y-equations','clear','variable','multiply','alpha','1','add','3','graph')
+  await press(page,'zoom','up')
+  await expect(read(page)).toHaveText(/ZoomFit/u)
+  await press(page,'enter')
+  await expect(read(page)).toHaveText(/3D GRAPH/u)
+  await press(page,'second','mode','second','add')
+  const download=page.waitForEvent('download')
+  await press(page,'2')
+  const backup=JSON.parse((await readFile(await (await download).path())).toString())
+  expect(backup.slices.graph.windows['3D']).toMatchObject({Xmin:'-10',Xmax:'10',Ymin:'-10',Ymax:'10',Zmin:'-97',Zmax:'103',Grid:'20'})
+})

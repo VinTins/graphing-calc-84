@@ -456,6 +456,7 @@ export class GraphController {
   private runZoom(item:string):void {
     if (this.mode==='3D') {
       if (!surfaceZoomItems.some(choice=>choice===item)) { this.notice('Use the 3D ZOOM menu.');return }
+      if (item==='ZoomFit') { this.applyZoom(this.surfaceEngine.fitWindow());return }
       const surface=item==='Reset View'||item==='ZStandard'?{...initialSurface(),wireframe:this.state.surface.wireframe}:
         moveCamera(this.state.surface,0,0,item==='Zoom In'?1.25:.8)
       this.showPlot('free',item==='ZStandard'?standardWindow('3D',this.store.state.modes.angle):undefined)

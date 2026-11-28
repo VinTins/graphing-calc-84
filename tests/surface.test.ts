@@ -44,6 +44,50 @@ describe('3D math and controls',()=>{
     expect(()=>validateSurfaceWindow({...window,Zmax:window.Zmin})).toThrow('ERR:WINDOW RANGE')
   })
 
+  it('clips the saddle at both z planes without a flattened cap or collapsed edges',()=>{
+    const math=new SurfaceMath(withEquation(['X','×','Y','+','3']),modes,memory)
+    const mesh=math.mesh(0,'#72b9ff')
+    expect(mesh.points[0]?.[2]).toBeGreaterThan(1)
+    expect(mesh.points[20]?.[2]).toBeLessThan(-1)
+    expect(mesh.faces.length).toBeGreaterThan(0)
+    for (const face of mesh.faces) {
+      const {vertices}=face
+      expect(vertices.every(([, ,z])=>z>=-1&&z<=1)).toBe(true)
+      expect(vertices.every(([, ,z])=>z===1)||vertices.every(([, ,z])=>z===-1)).toBe(false)
+      const xyArea=vertices.reduce((area,[x,y],i)=>{
+        const [u,v]=vertices[(i+1)%vertices.length]
+        return area+x*v-y*u
+      },0)
+      expect(xyArea).toBeGreaterThan(0)
+    }
+    expect(mesh.edges.every(([a,b])=>a[0]!==b[0]||a[1]!==b[1])).toBe(true)
+    expect(mesh.edges.some(edge=>edge.some(([, ,z])=>z===-1))).toBe(true)
+    expect(mesh.edges.some(edge=>edge.some(([, ,z])=>z===1))).toBe(true)
+  })
+
+  it('fits 3D ZOOM to the enabled surface range without changing the xy window or camera',()=>{
+    const graph=withEquation(['X','×','Y','+','3'])
+    graph.equations['3D'][1]={...graph.equations['3D'][1],tokens:['9','9','9'],enabled:false}
+    graph.surface={...graph.surface,yaw:45,pitch:35}
+    const store=createCalculatorStore(),calc=new Calculator(store,actions,()=>{})
+    store.patch({modes,graph})
+    calc.press('zoom')
+    calc.press('5')
+    const standard=standardWindow('3D','RADIAN')
+    expect(store.state.graph.windows['3D']).toEqual({...standard,Zmin:'-97',Zmax:'103'})
+    expect(store.state.graph.previous['3D']).toEqual(standard)
+    expect(store.state.graph.surface).toEqual(graph.surface)
+    expect(store.state.graph.view.panel).toBe('plot')
+  })
+
+  it('fits all real samples, gives a flat surface depth, and reports an empty range',()=>{
+    const graph=withEquation(['2'])
+    expect(new SurfaceMath(graph,modes,memory).fitWindow()).toMatchObject({Zmin:'1',Zmax:'3'})
+    graph.equations['3D'][1].tokens=['√(','X',')']
+    expect(new SurfaceMath(graph,modes,memory).fitWindow()).toMatchObject({Zmin:'0',Zmax:'3.1622776601684'})
+    expect(()=>new SurfaceMath(initialGraph(),modes,memory).fitWindow()).toThrow('ERR:UNDEFINED')
+  })
+
   it('rotates and zooms independently of expressions and the window',()=>{
     const store=createCalculatorStore(),calc=new Calculator(store,actions,()=>{})
     const graph=withEquation(['X','²','+','Y','²'])

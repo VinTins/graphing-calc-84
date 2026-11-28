@@ -54,3 +54,20 @@ test('keeps the input, cursor and open menu through portrait and landscape rotat
   await expect(read(page)).toHaveAttribute('data-answer','15')
   await expect(page.locator('[data-key="enter"]')).toBeVisible()
 })
+
+test('gives all landscape legends and key labels one line with edge clearance at 844×390',async({page})=>{
+  await page.setViewportSize({width:844,height:390})
+  await page.goto(base)
+  await page.locator('[data-key="enter"]').waitFor()
+  const problems=await page.locator('.keypad').evaluate(keypad=>{
+    return Array.from(keypad.querySelectorAll('.cap,.legend-second,.legend-alpha')).flatMap(label=>{
+      if (!label.textContent?.trim()) return []
+      const range=document.createRange()
+      range.selectNodeContents(label)
+      const key=label.closest('button')!.getBoundingClientRect()
+      const text=Array.from(range.getClientRects())
+      return text.length===1&&text[0].left>=key.left+1.5&&text[0].right<=key.right-1.5?[]:[label.textContent]
+    })
+  })
+  expect(problems).toEqual([])
+})

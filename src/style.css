@@ -235,6 +235,7 @@ canvas[data-surface]:active { cursor: grabbing; }
   }
 
   .keypad > .key {
+    container-type: inline-size;
     grid-area: var(--landscape-row) / var(--landscape-column);
     grid-template-rows: minmax(0, 0.4fr) minmax(0, 0.6fr);
   }
@@ -243,16 +244,16 @@ canvas[data-surface]:active { cursor: grabbing; }
     grid-template-rows: auto auto;
     align-content: end;
     gap: 1px;
-    padding: 0 1px 2px;
-    font-size: clamp(6px, 1.02vw, 11px);
-    white-space: normal;
-    overflow-wrap: anywhere;
+    padding: 0 2px 2px;
+    font-size: clamp(4px, 17cqw, 10px);
+    white-space: nowrap;
   }
   .legend-second { justify-self: start; }
   .legend-alpha { justify-self: end; }
   .keypad > .key .cap {
     border-radius: 5px;
-    font-size: clamp(7px, 1.12vw, 16px);
+    padding-inline: 2px;
+    font-size: clamp(4px, 19cqw, 15px);
   }
   .keypad > :is(.key-number, .key-operator) .cap { font-size: clamp(11px, 2.15vw, 22px); }
   .key-arrow .cap { font-size: clamp(10px, 4dvh, 18px); }

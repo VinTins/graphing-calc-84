@@ -103,3 +103,7 @@ The supplied key map and test expectations define the app. Use the [version 5.8.
 - **How does typed exponent notation work?** In MathPrint, an unparenthesized exponent accepts a signed number, variable, or function call, and a chain of carets nests to the right. Use parentheses for a longer exponent. For example, `x^2-5x+6` leaves the exponent before subtraction. Classic keeps the calculator's existing precedence and display.
 - **How is unrecognized text handled?** An unknown word or symbol stays visible in the draft. Pressing Enter opens ERR:SYNTAX and Goto returns to the first unknown token. Pasted line breaks act like spaces. Function names use parentheses, and a single lowercase letter becomes the corresponding calculator variable except for the constants `e` and `i`.
 - **Which keys can be held?** A hold applies to any key with a visible blue 2nd legend, using the same behavior as 2nd followed by that key. Arrow keys retain their existing repeat timing. Canceling a pending pointer gesture does not activate the key.
+
+## M11 follow-up
+
+- **What does 3D ZoomFit measure?** Use the minimum and maximum real heights of every enabled surface on the current X/Y grid. Keep the camera, X/Y limits, and grid. Give a constant surface a small symmetric span. Raise ERR:UNDEFINED if the grid has no real heights. Shaded triangles and wireframe edges stop at the Z planes without filling in the cut surface. [TI-89 Titanium Guidebook](https://education.ti.com/html/eguides/graphing/89-Titanium/PDFs/TI-89-Guidebook_EN.pdf)

@@ -47,9 +47,10 @@ function crop(vertices:readonly Vertex[],z:number,sign:number):Vertex[] {
   const clipped:Vertex[]=[]
   let last=vertices[vertices.length-1]
   for (const vertex of vertices) {
-    const before=(last[2]-z)*sign>=0,after=(vertex[2]-z)*sign>=0
-    if (before!==after) clipped.push(crossPlane(last,vertex,z))
-    if (after) clipped.push(vertex)
+    const before=(last[2]-z)*sign,after=(vertex[2]-z)*sign
+    // A sample on the plane is already the intersection. Keep it only once.
+    if ((before<0&&after>0)||(before>0&&after<0)) clipped.push(crossPlane(last,vertex,z))
+    if (after>=0) clipped.push(vertex)
     last=vertex
   }
   return clipped
@@ -70,7 +71,8 @@ function face(vertices:readonly [Vertex,Vertex,Vertex], rgb:readonly number[]):S
 function addEdge(edges:Edge[],a:Vertex|undefined,b:Vertex|undefined):void {
   if (!a||!b||(a[2]<-1&&b[2]<-1)||(a[2]>1&&b[2]>1)) return
   const endpoint=(from:Vertex,to:Vertex)=>inside(from[2])?from:crossPlane(from,to,from[2]<0?-1:1)
-  edges.push([endpoint(a,b),endpoint(b,a)])
+  const start=endpoint(a,b),end=endpoint(b,a)
+  if (start[0]!==end[0]||start[1]!==end[1]) edges.push([start,end])
 }
 
 export class SurfaceMath {
@@ -124,16 +126,36 @@ export class SurfaceMath {
   }
 
   private normalizeHeight(value:Decimal):number {
-    return 2*((value.toNumber()-this.minimum[2].toNumber())/this.span[2].toNumber())-1
+    if (value.eq(this.minimum[2])) return -1
+    if (value.eq(this.window.Zmax)) return 1
+    return 2*value.minus(this.minimum[2]).div(this.span[2]).toNumber()-1
+  }
+
+  private sampleGrid<T>(curve:number,sample:(z:Decimal|null,x:number,y:number)=>T):T[] {
+    const size=this.grid+1
+    const xs=Array.from({length:size},(_,i)=>this.coordinate(0,i)),ys=Array.from({length:size},(_,i)=>this.coordinate(1,i))
+    return ys.flatMap((y,iy)=>xs.map((x,ix)=>sample(this.point(curve,x,y),ix,iy)))
+  }
+
+  fitWindow():WindowValues {
+    let minimum:Decimal|undefined,maximum:Decimal|undefined
+    for (const curve of this.curves()) {
+      this.sampleGrid(curve,z=>{
+        if (z!==null) {
+          if (minimum===undefined||z.lt(minimum)) minimum=z
+          if (maximum===undefined||z.gt(maximum)) maximum=z
+        }
+      })
+    }
+    if (minimum===undefined||maximum===undefined) throw new CalcError('UNDEFINED',0)
+    const pad=minimum.eq(maximum)?D.max(1,minimum.abs().times('.1')):new D(0)
+    return {...this.window,Zmin:minimum.minus(pad).toString(),Zmax:maximum.plus(pad).toString()}
   }
 
   mesh(curve:number,color:string):SurfaceMesh {
     const size=this.grid+1
-    const xs=Array.from({length:size},(_,i)=>this.coordinate(0,i)),ys=Array.from({length:size},(_,i)=>this.coordinate(1,i))
-    const points=ys.flatMap((y,iy)=>xs.map((x,ix):Vertex|undefined=>{
-      const z=this.point(curve,x,y)
-      if (z!==null) return [2*ix/this.grid-1,2*iy/this.grid-1,this.normalizeHeight(z)]
-    }))
+    const points=this.sampleGrid<Vertex|undefined>(curve,(z,x,y)=>
+      z===null?undefined:[2*x/this.grid-1,2*y/this.grid-1,this.normalizeHeight(z)])
     const rgb=[1,3,5].map(i=>Number.parseInt(color.slice(i,i+2),16)),edges:Edge[]=[],faces:SurfaceFace[]=[]
     const append=(a:Vertex|undefined,b:Vertex|undefined,c:Vertex|undefined)=>{
       if (a&&b&&c) {

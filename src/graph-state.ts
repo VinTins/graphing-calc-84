@@ -34,7 +34,7 @@ export const windowFields: Readonly<Record<GraphMode, readonly string[]>> = {
   '3D': ['Xmin','Xmax','Ymin','Ymax','Zmin','Zmax','Grid'],
 }
 export const maxSurfaceGrid = 64
-export const surfaceZoomItems = ['Zoom In','Zoom Out','Reset View','ZStandard'] as const
+export const surfaceZoomItems = ['Zoom In','Zoom Out','Reset View','ZStandard','ZoomFit'] as const
 export const tableFields = ['TblStart', 'ΔTbl', 'Indpnt', 'Depend'] as const
 export const zoomItems = ['ZBox','Zoom In','Zoom Out','ZDecimal','ZSquare','ZStandard','ZTrig','ZInteger','ZoomStat','ZoomFit'] as const
 export const memoryZoomItems = ['ZPrevious','ZoomSto','ZoomRcl','SetFactors'] as const
