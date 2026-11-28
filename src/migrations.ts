@@ -13,7 +13,7 @@ import { initialCas } from './cas-state'
 import { migrateCasCatalogSelection } from './catalog'
 import { casTabs } from './cas-commands'
 
-export const SCHEMA_VERSION = 14
+export const SCHEMA_VERSION = 15
 
 export interface SavedState {
   schemaVersion: number
@@ -113,6 +113,16 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
       ? { ...screen, row: screen.row + 1 } : screen
     return { schemaVersion: 14, slices: {
       ...slices, modes: { ...record(slices.modes), screenTheme: 'MODERN' }, screen: next,
+    } }
+  },
+  14(previous) {
+    const slices = record(previous.slices)
+    const screen = record(slices.screen)
+    // Existing clock and language rows move down when the new option is inserted.
+    const next = screen.kind === 'mode' && typeof screen.row === 'number' && screen.row >= 19
+      ? { ...screen, row: screen.row + 1 } : screen
+    return { schemaVersion: 15, slices: {
+      ...slices, modes: { ...record(slices.modes), longPressSecond: 'ON' }, screen: next,
     } }
   },
 }

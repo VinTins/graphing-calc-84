@@ -31,8 +31,9 @@ import { ProgramRuntime } from './program-runtime'
 import { SolverController } from './solver-controller'
 import { StatsController } from './stats-controller'
 import { isStructure, newTemplate, templateSpan, verticalTemplateMove, type Template } from './templates'
-import { isDigit, isToken } from './tokens'
+import { isDigit, isToken, isUnrecognizedInput } from './tokens'
 import { editTokens } from './token-editor'
+import { tokenizeTypedInput } from './typed-input'
 
 export type Modifier = 'normal' | 'second' | 'alpha' | 'lock'
 
@@ -132,7 +133,7 @@ export class Calculator {
     this.store.patch({screen:{kind:'programFileError',message,offset:0}})
   }
 
-  press(id: string): void {
+  press(id: string, holdForSecond = false): void {
     if(this.symbolic.busy) {
       if(id==='on')this.symbolic.cancel()
       return
@@ -147,19 +148,19 @@ export class Calculator {
       if (id === 'on') this.store.patch({ screen: { kind: 'home' } })
       return
     }
-    if(screen.kind==='catalog'&&id==='alpha'&&this.modifier!=='second') {
+    const modifier = holdForSecond ? 'second' : this.modifier
+    if(screen.kind==='catalog'&&id==='alpha'&&modifier!=='second') {
       this.catalogLetterJump=!this.catalogLetterJump
       this.modifier='normal'
       this.redraw()
       return
     }
     if (id === 'second') {
-      this.modifier = this.modifier === 'second' ? 'normal' : 'second'
+      this.modifier = modifier === 'second' ? 'normal' : 'second'
     } else if (id === 'alpha') {
-      if (this.modifier === 'second') this.modifier = 'lock'
-      else this.modifier = this.modifier === 'normal' ? 'alpha' : 'normal'
+      if (modifier === 'second') this.modifier = 'lock'
+      else this.modifier = modifier === 'normal' ? 'alpha' : 'normal'
     } else {
-      const modifier = this.modifier
       if (modifier !== 'lock') this.modifier = 'normal'
       if(run) {
         if(id==='mode'&&modifier==='second')this.runtime.exit()
@@ -370,6 +371,37 @@ export class Calculator {
     this.edit({ input, cursor: cursor + 1, selection: null, recallIndex: null })
   }
 
+  replaceTypedInput(start: number, previousLength: number, source: string, offset: number): number {
+    const { home, modes, screen } = this.store.state
+    if (screen.kind !== 'home' || this.symbolic.busy) return previousLength
+    const prefix = home.input.slice(0, start)
+    const typed = tokenizeTypedInput(source, offset, prefix.at(-1), modes)
+    if (!prefix.length && joinsAns.has(typed.tokens[0])) {
+      typed.tokens.unshift('Ans')
+      typed.cursor++
+    }
+    this.modifier = 'normal'
+    this.edit({
+      input: [...prefix, ...typed.tokens, ...home.input.slice(start + previousLength)],
+      cursor: start + typed.cursor, selection: null, recallIndex: null,
+    })
+    this.redraw()
+    return typed.tokens.length
+  }
+
+  backspaceTypedInput(): void {
+    const { home, screen } = this.store.state
+    if (screen.kind !== 'home' || this.symbolic.busy || home.cursor === 0) return
+    const position = home.cursor - 1
+    if (isStructure(home.input[position])) {
+      this.move(-1)
+      return
+    }
+    const input = [...home.input]
+    input.splice(position, 1)
+    this.edit({ input, cursor: position, selection: null, recallIndex: null })
+  }
+
   private pasteTokens(tokens:readonly string[]):void {
     const {home}=this.store.state
     const input=[...home.input]
@@ -466,6 +498,14 @@ export class Calculator {
     const input = home.input.length ? home.input : home.entries.at(-1)
     if (!input) return
     const entries = [...home.entries, [...input]].slice(-HISTORY_LIMIT)
+    const unknown = input.findIndex(isUnrecognizedInput)
+    if (unknown >= 0) {
+      this.store.patch({
+        home: { ...home, entries, input: [...input], recallIndex: null },
+        screen: { kind: 'error', code: 'SYNTAX', at: unknown, selected: 0 },
+      })
+      return
+    }
     const program=ProgramController.invoked(input)
     if(program) {
       this.edit({entries,input:[],cursor:0,insert:false,recallIndex:null})

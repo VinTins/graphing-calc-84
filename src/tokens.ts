@@ -16,6 +16,11 @@ const variable = /^[A-Zθ]$/u
 const digit = /^[0-9]$/u
 const listName = /^(?:L[1-6]|∟[A-Z][A-Z0-9]{0,4})$/u
 const reference = /^(?:[XY][1-6]T|Y[0-9]|r[1-6])$/u
+const unknownInputPrefix = 'unrecognized-input:'
+export const unrecognizedInput = (source: string): string => unknownInputPrefix + source
+export const isUnrecognizedInput = (token: unknown): token is string =>
+  typeof token === 'string' && token.startsWith(unknownInputPrefix) &&
+  token.length > unknownInputPrefix.length && !/[\u0000-\u001f\u007f]/u.test(token)
 export const isListName = (token:string|undefined): boolean => token!==undefined&&listName.test(token)
 
 export const isVariable = (token: string | undefined): token is Variable =>
@@ -67,6 +72,7 @@ const glyphs: Readonly<Record<string, string>> = {
 }
 
 export const glyph = (token: string): string =>
+  token.startsWith(unknownInputPrefix) ? token.slice(unknownInputPrefix.length) :
   isTemplate(token) ? templates[token].glyph : glyphs[token] ?? programGlyph(token) ??
     (token.startsWith('text-char:')?token.slice(10):token.startsWith('stat:')?token.slice(5):isFinanceVariable(token)?token.slice(4):
       token.startsWith('cas-result:')?token.slice(11):token.startsWith('cas:')?casLabel(token.slice(4))+

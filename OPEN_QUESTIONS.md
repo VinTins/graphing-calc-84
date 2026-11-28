@@ -96,3 +96,10 @@ The supplied key map and test expectations define the app. Use the [version 5.8.
 ## Display refresh
 
 - **Does Classic LCD change how math is entered?** Classic LCD is an appearance setting with gray-green paper and dark monospace text. The separate Entry setting still controls Classic or MathPrint math entry. The graph's existing FORMAT background and color options remain available with both themes.
+
+## M12
+
+- **Where can I type or paste?** Tap the active input line on Home to open the phone keyboard at the calculator cursor. Keyboard text inserts there. The keypad retains its editing behavior, including using the arrows to move between MathPrint fields. When changing between the two controls, the input already on screen is kept.
+- **How does typed exponent notation work?** In MathPrint, an unparenthesized exponent accepts a signed number, variable, or function call, and a chain of carets nests to the right. Use parentheses for a longer exponent. For example, `x^2-5x+6` leaves the exponent before subtraction. Classic keeps the calculator's existing precedence and display.
+- **How is unrecognized text handled?** An unknown word or symbol stays visible in the draft. Pressing Enter opens ERR:SYNTAX and Goto returns to the first unknown token. Pasted line breaks act like spaces. Function names use parentheses, and a single lowercase letter becomes the corresponding calculator variable except for the constants `e` and `i`.
+- **Which keys can be held?** A hold applies to any key with a visible blue 2nd legend, using the same behavior as 2nd followed by that key. Arrow keys retain their existing repeat timing. Canceling a pending pointer gesture does not activate the key.

@@ -2,6 +2,7 @@ import { Calculator,type Modifier } from './calculator'
 import { createCalculatorStore } from './calculator-state'
 import { Display } from './display'
 import { createKeypad } from './keypad'
+import { bindNativeEntry } from './native-entry'
 import { openPersistence, type Persistence } from './persistence'
 import { MAX_PROGRAM_FILE_BYTES,ProgramFileError,readProgramFile } from './program-file'
 import { bindSurfaceGestures } from './surface-gestures'
@@ -12,6 +13,7 @@ const store = createCalculatorStore()
 const canvas = element('canvas', HTMLCanvasElement)
 const keypad = element('.keypad', HTMLDivElement)
 const readout = element('#readout', HTMLOutputElement)
+const nativeEntry = element('.native-entry', HTMLInputElement)
 const notice = element('#notice', HTMLDivElement)
 const update = element('#update', HTMLButtonElement)
 const fileInput = element('#restore-file', HTMLInputElement)
@@ -42,14 +44,17 @@ const calculator = new Calculator(store, {
     downloadFile(name+'.8xp',new Blob([data],{type:'application/octet-stream'}))
   },
 }, () => {display.refresh();syncKeys?.(calculator.modifier)}, showNotice)
-const display = new Display(canvas, readout, store, () => calculator.modifier,()=>calculator.casStatus)
+const commitNativeEntry = bindNativeEntry(nativeEntry, calculator)
+const display = new Display(canvas, readout, nativeEntry, store, () => calculator.modifier,()=>calculator.casStatus)
 store.subscribe(() => display.refresh())
 display.refresh()
 bindSurfaceGestures(canvas,(yaw,pitch,scale)=>calculator.moveSurface(yaw,pitch,scale))
 
 void start()
 
-document.querySelector('.calculator')?.addEventListener('contextmenu', event => event.preventDefault())
+document.querySelector('.calculator')?.addEventListener('contextmenu', event => {
+  if (event.target !== nativeEntry) event.preventDefault()
+})
 
 async function start() {
   try {
@@ -60,7 +65,10 @@ async function start() {
   calculator.resumeProgram()
   calculator.resumeCas()
 
-  syncKeys=createKeypad(keypad,id=>calculator.press(id))
+  syncKeys = createKeypad(keypad, (id, holdForSecond) => {
+    commitNativeEntry()
+    calculator.press(id, holdForSecond)
+  }, () => store.state.modes.longPressSecond === 'ON')
   syncKeys(calculator.modifier)
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0]

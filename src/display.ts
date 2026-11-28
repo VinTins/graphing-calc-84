@@ -47,10 +47,12 @@ export class Display {
   private lastCasStatus=''
   private widths = new Map<string, number>()
   private currentRows: { home: HomeState; entry: Modes['entry']; theme: Modes['screenTheme']; rows: Row[] } | undefined
+  private entryLine?: { top: number; height: number }
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly readout: HTMLOutputElement,
+    private readonly nativeEntry: HTMLInputElement,
     private readonly store: CalculatorStore,
     private readonly getModifier: () => Modifier,
     private readonly getCasStatus:()=>string=()=>'',
@@ -67,6 +69,8 @@ export class Display {
         this.paint()
       }).catch(() => {})
     window.addEventListener('resize', () => this.paint())
+    const screen = canvas.parentElement
+    if (screen) new ResizeObserver(() => this.paint()).observe(screen)
     window.setInterval(() => {
       this.blink = !this.blink
       this.paint()
@@ -95,6 +99,20 @@ export class Display {
   }
 
   private paint(): void {
+    this.entryLine = undefined
+    this.paintScreen()
+    this.positionNativeEntry()
+  }
+
+  private positionNativeEntry(): void {
+    const line = this.entryLine
+    this.nativeEntry.hidden = !line
+    if (!line) return
+    this.nativeEntry.style.top = `calc(1px + (100% - 2px) * ${line.top / HEIGHT})`
+    this.nativeEntry.style.height = `calc((100% - 2px) * ${line.height / HEIGHT})`
+  }
+
+  private paintScreen(): void {
     this.lastState=this.store.state
     this.lastModifier=this.getModifier()
     this.lastCasStatus=this.getCasStatus()
@@ -422,7 +440,10 @@ export class Display {
       if (selected) drawSelection(ctx, PADDING - 4, top, LINE_WIDTH + 8, heights[index] - (separator ? CALCULATION_GAP : 0))
       ctx.fillStyle = right ? palette.result : palette.input
       box.draw(ctx, x, base)
-      if (box.caret && showCursor) this.paintCursor(box.caret, x, base, contentTop)
+      if (box.caret && showCursor) {
+        this.paintCursor(box.caret, x, base, contentTop)
+        this.entryLine = { top, height: Math.min(HEIGHT - top, Math.max(22, heights[index])) }
+      }
       top += heights[index]
       if (separator) {
         ctx.fillStyle = palette.rule

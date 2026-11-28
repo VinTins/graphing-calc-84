@@ -25,13 +25,15 @@ html, body {
 
 body {
   block-size: 100vh;
-  block-size: 100dvh;
+  block-size: var(--keyboard-viewport-height, 100dvh);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
 
 .calculator {
+  position: relative;
+  inset-block-start: var(--keyboard-viewport-offset, 0px);
   display: grid;
   grid-template-rows: minmax(0, 38fr) minmax(0, 62fr);
   gap: clamp(5px, 1.2vh, 14px);
@@ -53,9 +55,14 @@ body {
   min-height: 0;
 }
 
+.screen-frame {
+  position: relative;
+  inline-size: min(100cqw, calc(100cqh * 4 / 3));
+}
+
 canvas {
   display: block;
-  inline-size: min(100cqw, calc(100cqh * 4 / 3));
+  inline-size: 100%;
   block-size: auto;
   aspect-ratio: 4 / 3;
   background: #111318;
@@ -67,6 +74,27 @@ canvas {
 canvas[data-theme="CLASSIC LCD"] { background: #cad3b6; border-color: #6d7863; }
 canvas[data-surface] { touch-action: none; cursor: grab; }
 canvas[data-surface]:active { cursor: grabbing; }
+
+.native-entry {
+  position: absolute;
+  left: calc(1px + (100% - 2px) * 11 / 320);
+  width: calc((100% - 2px) * 298 / 320);
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+  touch-action: manipulation;
+}
+
+.native-entry::selection { background: transparent; }
 
 .keypad {
   display: grid;

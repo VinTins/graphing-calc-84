@@ -52,6 +52,11 @@ Keep history after CLEAR is ON by default in MODE. Press CLEAR on a blank line t
 
 **MODE → Screen theme** offers **MODERN** and **CLASSIC LCD**. Choose a theme with the arrows and press **ENTER** to apply it. The setting is saved offline and included in MEM backups. Older saves start with Modern. The app bundles Inter under the [SIL Open Font License](public/fonts/Inter-OFL.txt).
 
+## M12 faster input
+
+- Tap the active Home input line to open the phone keyboard. Type or paste expressions such as `x^2-5x+6`, `sqrt(16)`, or `2pi`. Use the keyboard or keypad **ENTER** to calculate. On a syntax error, choose **2:Goto** to return to the bad spot.
+- Hold a key with a blue 2nd label for half a second to use that function. **MODE → Long-press for 2nd** is on by default. It is saved offline and included in backups.
+
 ## M3 graphing shortcuts
 
 - Use **Y=** to enter an equation and **GRAPH** to plot it. In the Y= editor, move left to the **=** column and press **ENTER** to toggle the curve. The first column opens the style and color settings.

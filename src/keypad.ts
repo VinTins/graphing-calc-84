@@ -3,6 +3,7 @@ import type { Modifier } from './calculator'
 
 export const REPEAT_DELAY = 400
 export const REPEAT_INTERVAL = 80
+export const SECOND_HOLD_DELAY = 500
 
 const arrowsById: Readonly<Record<string, string>> = {
   up: 'Up arrow', down: 'Down arrow', left: 'Left arrow', right: 'Right arrow',
@@ -30,11 +31,16 @@ const keyboard: Readonly<Record<string, string>> = {
   '(': 'open', ')': 'close', '.': 'decimal', ',': 'comma',
 }
 
-export function createKeypad(container: HTMLElement, press: (id: string) => void): (modifier:Modifier)=>void {
+export function createKeypad(container: HTMLElement, press: (id: string, holdForSecond?: boolean) => void,
+  longPressEnabled: () => boolean): (modifier:Modifier)=>void {
   const buttons = new Map<string, HTMLButtonElement>()
-  let held: { button: HTMLButtonElement; pointer: number } | undefined
+  let held: { button: HTMLButtonElement; pointer: number; pendingTap: boolean } | undefined
   let delay: number | undefined
   let repeat: number | undefined
+
+  const vibrate = () => {
+    try { navigator.vibrate?.(10) } catch { /* Vibration is optional. */ }
+  }
 
   function stop() {
     clearTimeout(delay)
@@ -74,10 +80,18 @@ export function createKeypad(container: HTMLElement, press: (id: string) => void
       if (event.button !== 0 || held) return
       event.preventDefault()
       button.setPointerCapture(event.pointerId)
-      held = { button, pointer: event.pointerId }
+      const pendingTap = !!spec.second && longPressEnabled()
+      const gesture = { button, pointer: event.pointerId, pendingTap }
+      held = gesture
       button.classList.add('pressed')
-      try { navigator.vibrate?.(10) } catch { /* Vibration is optional. */ }
-      press(spec.id)
+      vibrate()
+      if (pendingTap) {
+        delay = window.setTimeout(() => {
+          gesture.pendingTap = false
+          vibrate()
+          press(spec.id, true)
+        }, SECOND_HOLD_DELAY)
+      } else press(spec.id)
       if (spec.group === 'arrow') {
         delay = window.setTimeout(() => {
           press(spec.id)
@@ -87,7 +101,10 @@ export function createKeypad(container: HTMLElement, press: (id: string) => void
     })
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       button.addEventListener(type, event => {
-        if ((event as PointerEvent).pointerId === held?.pointer) stop()
+        if ((event as PointerEvent).pointerId !== held?.pointer) return
+        const tap = type === 'pointerup' && held.pendingTap
+        stop()
+        if (tap) press(spec.id)
       })
     }
     button.addEventListener('click', event => {

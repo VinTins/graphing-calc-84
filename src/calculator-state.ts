@@ -16,7 +16,7 @@ import { StateStore, type Slice } from './state-store'
 import { statsSlice } from './stats-state'
 import { solverSlice } from './solver-state'
 import { validStructures } from './templates'
-import { isToken, isVariable } from './tokens'
+import { isToken, isUnrecognizedInput, isVariable } from './tokens'
 
 export const HISTORY_LIMIT = 50
 export const CALCULATION_LIMIT = 100
@@ -81,8 +81,8 @@ const home: Slice<HomeState> = {
   }),
   read(value) {
     const data = record(value)
-    const input = tokens(data.input)
-    const entries = array(data.entries).map(tokens)
+    const input = tokens(data.input, true)
+    const entries = array(data.entries).map(entry => tokens(entry, true))
     const transcript = array(data.transcript).map(item => {
       const line = record(item)
       if (line.shown !== undefined && typeof line.shown !== 'string') throw new Error('Invalid display text.')
@@ -221,7 +221,7 @@ const screen: Slice<Screen> = {
     }
     if (data.kind === 'wizard' && typeof data.name === 'string' && Object.hasOwn(probabilityFields, data.name)) {
       const name = data.name as SampleFunction
-      const fields = array(data.fields).map(tokens)
+      const fields = array(data.fields).map(field => tokens(field))
       if (fields.length !== probabilityFields[name].length) throw new Error('Invalid probability fields.')
       const selected = index(data.selected, fields.length)
       return { kind: 'wizard', name, fields, selected, cursor: index(data.cursor, fields[selected]?.length ?? 0) }
@@ -235,9 +235,10 @@ function array(value: unknown): unknown[] {
   return value
 }
 
-function tokens(value: unknown): string[] {
+function tokens(value: unknown, allowUnrecognized = false): string[] {
   const list = array(value)
-  if (!list.every(isToken) || !validStructures(list)) throw new Error('Invalid saved token.')
+  if (!list.every((token): token is string => isToken(token) || (allowUnrecognized && isUnrecognizedInput(token))) ||
+      !validStructures(list)) throw new Error('Invalid saved token.')
   return [...list]
 }
 

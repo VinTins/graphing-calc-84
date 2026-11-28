@@ -14,7 +14,12 @@
   <body>
     <main class="calculator" aria-label="Graphing Calc 84">
       <div class="display">
-        <canvas width="320" height="240" aria-label="Calculator screen"></canvas>
+        <div class="screen-frame">
+          <canvas width="320" height="240" aria-label="Calculator screen"></canvas>
+          <input class="native-entry" type="text" aria-label="Calculator input" aria-describedby="readout"
+            inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off"
+            spellcheck="false" hidden />
+        </div>
         <button id="update" class="banner update" hidden type="button">Update available – tap to reload</button>
         <div id="notice" class="banner notice" hidden role="status"></div>
       </div>
