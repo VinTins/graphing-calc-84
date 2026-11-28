@@ -139,7 +139,8 @@ export function createKeypad(container: HTMLElement, press: (id: string, holdFor
     if (document.hidden) stop()
   })
   document.addEventListener('keydown', event => {
-    if (event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.target instanceof HTMLElement&&event.target.closest('input, select, textarea, dialog[open]') ||
+        event.ctrlKey || event.metaKey || event.altKey) return
     if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLButtonElement) return
     const id = keyboard[event.key] ?? (/^\d$/u.test(event.key) ? event.key : '')
     if (!id) return

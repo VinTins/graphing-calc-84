@@ -12,8 +12,10 @@ import { CalcError } from './errors'
 import { formatAnswer } from './format'
 import { keys } from './keys'
 import { GraphController } from './graph-controller'
-import { GraphMath } from './graph-math'
-import { activeWindow,graphView } from './graph-state'
+import { GraphMath, type GraphHit } from './graph-math'
+import type { Position } from './graph-touch'
+import type { SliderRange } from './graph-coefficients'
+import { activeWindow,graphView, type WindowValues } from './graph-state'
 import { isMatrixName, matrixTranspose } from './matrix-catalog'
 import { MatrixController } from './matrix-controller'
 import { matrixLiteral } from './matrix-state'
@@ -121,6 +123,14 @@ export class Calculator {
   restoreCas():void {this.symbolic.restored()}
   get casStatus():string {return this.symbolic.status}
   moveSurface(yaw:number,pitch:number,scale:number):void {this.graph.moveSurface(yaw,pitch,scale)}
+  touchGraphWindow():WindowValues|undefined {return this.graph.touchWindow()}
+  moveGraphByTouch(base:WindowValues,from:Position,to:Position,scale:number,remember:boolean):boolean {
+    return this.graph.moveByTouch(base,from,to,scale,remember)
+  }
+  previousGraphByTouch():void {this.graph.previousByTouch()}
+  traceGraphByTouch(hit:GraphHit):void {this.graph.traceByTouch(hit)}
+  selectGraphSlider(name:string):void {this.graph.selectSlider(name)}
+  setGraphSlider(name:string,value:string,range?:SliderRange):boolean {return this.graph.setSlider(name,value,range)}
 
   importProgram({name,lines}:ProgramFile):void {
     const {program}=this.store.state

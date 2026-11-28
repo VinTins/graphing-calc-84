@@ -4,7 +4,7 @@ import { distributionDensity, evaluateDistribution, isDistribution, shadeSpec } 
 import { formatAnswer } from './format'
 import { CalcError } from './errors'
 import { graphPrompt, plotTools } from './graph-controller'
-import { GraphMath, plotHeight, plotWidth, type Point } from './graph-math'
+import { GraphMath, plotFrame, type GraphHit, type Point } from './graph-math'
 import {
   activeWindow, calcForMode, equationLabels, formatFields, graphColors, graphStyles, memoryZoomItems,
   parameterName, rowForCurve, surfaceZoomItems, tableFields, windowFields, zoomItems, type GraphState,
@@ -18,13 +18,15 @@ import { buildStatPlot, plotIndices, type PlotSeries } from './stat-plots'
 import type { StatsState } from './stats-state'
 import { inputText } from './tokens'
 import { SurfaceDisplay, traceLabels } from './surface-display'
+import { closestOnSegment, type Position, type PlotFrame } from './graph-touch'
+import { RelationGrid, strictBoundary, type RelationMesh, type RelationOperator } from './graph-relations'
 import { drawCaretBar, drawScreenTabs, drawSelection, graphPaper, lightGraphCurves, screenPalette, setScreenFont } from './screen-theme'
 
 export const HORIZONTAL_HOME_TOP=161
 
-interface Frame { left:number; top:number; width:number; height:number }
 type ProjectedPoint=Point&{px:number;py:number}
 type ProjectedSeries=(ProjectedPoint|null|undefined)[]
+interface PlottedRelation { operator:RelationOperator; mesh:RelationMesh }
 interface PlotCache {
   equations: GraphState['equations']
   windows: GraphState['windows']
@@ -35,7 +37,9 @@ interface PlotCache {
   stats: StatsState
   matrices:MatrixValues
   width: number
+  window: GraphMath['window']
   points: Map<number,ProjectedSeries>
+  relations: Map<number,PlottedRelation>
   refine?:()=>void
   statPlots: PlotSeries[]
   density?: {points:Point[];area:string}
@@ -76,6 +80,50 @@ export class GraphDisplay {
 
   constructor(private readonly ctx:CanvasRenderingContext2D, private readonly measure:(text:string,size:number)=>number,
     private readonly onRefine:()=>void) {this.surface=new SurfaceDisplay(ctx)}
+
+  nearest(position:Position):GraphHit|undefined {
+    const cache=this.cache
+    if (!cache) return
+    const frame=plotFrame(cache.modes)
+    let best:GraphHit|undefined,limit=12
+    for (const [curve,series] of cache.points) {
+      let previous:ProjectedPoint|null=null
+      for (const sample of series) {
+        if (sample===undefined) continue
+        if (sample===null) {previous=null;continue}
+        const end={x:sample.px,y:sample.py}
+        const start=previous&&Math.abs(previous.py-sample.py)<frame.height*2?previous:sample
+        const near=closestOnSegment(position,{x:start.px,y:start.py},end)
+        if (near.distance<limit) {
+          limit=near.distance
+          const parameter=start.p.plus(sample.p.minus(start.p).times(near.t))
+          best={curve,parameter}
+        }
+        previous=sample
+      }
+    }
+    const w=cache.window
+    const width=new D(w.Xmax).minus(w.Xmin),height=new D(w.Ymax).minus(w.Ymin)
+    const project=(p:Position)=>({x:frame.left+p.x*frame.width,y:frame.top+p.y*frame.height})
+    for (const [curve,{mesh}] of cache.relations) for (const path of mesh.boundary) {
+      for (let i=1;i<path.length;i++) {
+        const near=closestOnSegment(position,project(path[i-1]),project(path[i]))
+        if (near.distance<limit) {
+          limit=near.distance
+          const x=new D(w.Xmin).plus(width.times((near.point.x-frame.left)/frame.width))
+          const y=new D(w.Ymax).minus(height.times((near.point.y-frame.top)/frame.height))
+          best={curve,parameter:x,boundary:{x,y,p:x}}
+        }
+      }
+    }
+    for (const series of cache.statPlots) for (const [index,point] of series.points.entries()) {
+      const x=frame.left+point.x.minus(w.Xmin).div(width).toNumber()*frame.width
+      const y=frame.top+new D(w.Ymax).minus(point.y).div(height).toNumber()*frame.height
+      const distance=Math.hypot(position.x-x,position.y-y)
+      if (distance<limit) {limit=distance;best={curve:series.index+10,parameter:new D(index)}}
+    }
+    return best
+  }
 
   paint(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues): void {
     const panel=graph.view.panel
@@ -255,17 +303,32 @@ export class GraphDisplay {
       catch(error) {if(error instanceof CalcError)return [];throw error}
     })
     const density=this.sampleDensity(stats,engine,width)
+    const relations=new Map<number,PlottedRelation>(), refineRelations:(()=>void)[]=[]
+    const columns=Math.max(8,Math.floor(16/Math.sqrt(engine.relations.size||1)))
+    for (const [curve,{operator}] of engine.relations) {
+      const value=(x:Decimal,y:Decimal)=>engine.safeRelationValue(curve,x,y)
+      const mesh=new RelationGrid(engine.window,value,operator,columns,Math.round(columns*.75)).sample()
+      const refined=new RelationGrid(engine.window,value,operator)
+      relations.set(curve,{operator,mesh})
+      for (let row=0;row<=refined.rows;row++) refineRelations.push(()=>{
+        refined.sampleRow(row)
+        if (row===refined.rows) relations.set(curve,{operator,mesh:refined.mesh()})
+      })
+    }
     const result:PlotCache={equations:graph.equations,windows:graph.windows,format:graph.format,sequenceOffset:graph.sequenceOffset,
-      modes,memory,stats,matrices,width,points,statPlots,density,started:Date.now()}
+      modes,memory,stats,matrices,width,window:engine.window,points,relations,statPlots,density,started:Date.now()}
     let refined=0
-    if(missing.length)result.refine=()=>{
-      const start=performance.now(),size=missing.length*curves.length
+    const explicitCount=missing.length*curves.length,total=explicitCount+refineRelations.length
+    if(total)result.refine=()=>{
+      const start=performance.now()
       do {
-        const index=missing[Math.floor(refined/curves.length)],curve=curves[refined%curves.length]
-        sample(curve,index)
+        if (refined<explicitCount) {
+          const index=missing[Math.floor(refined/curves.length)],curve=curves[refined%curves.length]
+          sample(curve,index)
+        } else refineRelations[refined-explicitCount]()
         refined++
-      } while(refined<size&&performance.now()-start<9)
-      if(refined===size)result.refine=undefined
+      } while(refined<total&&performance.now()-start<9)
+      if(refined===total)result.refine=undefined
     }
     this.cache=result
     return result
@@ -300,7 +363,7 @@ export class GraphDisplay {
     catch {return undefined}
   }
 
-  private table(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,area:Frame,layout:'full'|'focused'|'follows'='full'): void {
+  private table(graph:GraphState,modes:Modes,memory:MemoryState,stats:StatsState,matrices:MatrixValues,area:PlotFrame,layout:'full'|'focused'|'follows'='full'): void {
     const engine=new GraphMath(graph,modes,{...memory,matrices},stats)
     const all=engine.columns()
     const {view,table}=graph
@@ -352,7 +415,7 @@ export class GraphDisplay {
     this.header(title,modes.graph)
     const split=modes.split==='GRAPH-TABLE'
     const horizontal=modes.split==='HORIZONTAL'
-    const frame={left:15,top:45,width:plotWidth(modes),height:plotHeight(modes)}
+    const frame=plotFrame(modes)
     const w=activeWindow(graph,modes)
     const ctx=this.ctx
     const xi=new D(w.Xmin), xa=new D(w.Xmax), yi=new D(w.Ymin), ya=new D(w.Ymax)
@@ -367,6 +430,7 @@ export class GraphDisplay {
     const light = format.background==='Light' && modes.screenTheme==='MODERN'
     const colors = light ? {Gray:'#59635D',Light:'#414A45',Blue:'#24578A',Green:'#285D39',White:'#FFFFFF'}
       : {Gray:this.palette.border,Light:this.palette.axis,Blue:this.palette.curves[0],Green:this.palette.curves[2],White:this.palette.result}
+    const brushes=light?lightGraphCurves:this.palette.curves
     ctx.fillStyle = graphPaper(ctx, format.background)
     ctx.fillRect(frame.left,frame.top,frame.width,frame.height)
     const xx=ticks(xi,xa,new D(w.Xscl))
@@ -399,13 +463,14 @@ export class GraphDisplay {
 
     const cache=this.sample(graph,modes,memory,stats,matrices,frame.width,px,py)
     this.scheduleRefinement(cache)
-    const {points,statPlots,density,started}=cache
+    const {points,relations,statPlots,density,started}=cache
+    this.drawRelations(relations,frame,graph,brushes)
     const jumpHeight=dy.times(2)
     let animated=0
     for (const [curve,series] of points) {
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,curve)]
       const style=graphStyles[equation.style===0 ? (modes.style==='THICK'?1:modes.style==='DOT-THICK'?7:modes.style==='DOT-THIN'?6:0) : equation.style]
-      const colored=light?lightGraphCurves[equation.color]:this.palette.curves[equation.color]
+      const colored=brushes[equation.color]
       const drawing=style==='animate'||style==='path'
       const index=drawing?animated++:0
       const wait=modes.plot==='SEQUENTIAL'?index*800:0
@@ -452,7 +517,6 @@ export class GraphDisplay {
       ctx.stroke()
       if (style==='path'&&prior) ctx.fillRect(prior.px-2,prior.py-2,4,4)
     }
-    const brushes = light ? lightGraphCurves : this.palette.curves
     for (const series of statPlots) this.drawStatPlot(series,px,py,brushes[series.plot.color])
     if(density&&stats.shade) this.drawDensity(density.points,stats.shade,px,py,brushes)
     if (plot?.visible) {
@@ -483,16 +547,62 @@ export class GraphDisplay {
     if (plot.visible&&plot.curve>=10) {
       const series=statPlots.find(item=>item.index===plot.curve-10)
       if(series) this.label('Plot'+(series.index+1)+' '+series.plot.type,18,42,{size:10,color:this.palette.accent,max:split?142:290})
-    } else if (format.expressions==='ExprOn'&&plot.visible&&points.size) {
+    } else if (format.expressions==='ExprOn'&&plot.visible&&(points.size||relations.size)) {
       const name=new GraphMath(graph,modes,{...memory,matrices},stats).label(plot.curve)
       const equation=graph.equations[modes.graph][rowForCurve(modes.graph,plot.curve)]
-      this.label(name+'='+inputText(equation?.tokens??[]),18,42,{size:10,color:this.palette.accent,max:split?142:290})
+      this.label(name+(relations.has(plot.curve)?'  ':'=')+inputText(equation?.tokens??[]),18,42,
+        {size:10,color:this.palette.accent,max:split?142:290})
     }
     const footer=plot.result?plot.result.label+'='+formatAnswer(plot.result.amount,modes):
       prompt+(graph.view.draft?' '+inputText(graph.view.draft):'') || (density?'area='+formatAnswer(density.area,modes):'')
     const coords=plot.visible&&format.coordVisible==='CoordOn'?this.coordinates(plot.x,plot.y,plot.parameter,graph,modes):''
     this.label(footer||coords,15,horizontal?137:225,{size:11,color:this.palette.accent,max:290})
     if (footer&&coords) this.label(coords,15,horizontal?148:237,{size:10,color:this.palette.muted,max:290})
+  }
+
+  private drawRelations(relations:ReadonlyMap<number,PlottedRelation>,frame:PlotFrame,graph:GraphState,brushes:readonly string[]):void {
+    if (!relations.size) return
+    const ctx=this.ctx
+    const shape=(parts:Position[][],closed:boolean)=>{
+      const path=new Path2D()
+      for (const points of parts) {
+        for (const [i,{x,y}] of points.entries()) {
+          const px=frame.left+x*frame.width,py=frame.top+y*frame.height
+          if (i===0) path.moveTo(px,py)
+          else path.lineTo(px,py)
+        }
+        if (closed) path.closePath()
+      }
+      return path
+    }
+    const shades:Path2D[]=[]
+    for (const [curve,{mesh}] of relations) {
+      if (!mesh.shading.length) continue
+      const area=shape(mesh.shading,true)
+      ctx.fillStyle=brushes[graph.equations.FUNC[curve].color]
+      ctx.globalAlpha=.25
+      ctx.fill(area)
+      shades.push(area)
+    }
+    ctx.globalAlpha=1
+    for (let i=0;i<shades.length;i++) for (let j=i+1;j<shades.length;j++) {
+      ctx.save()
+      ctx.clip(shades[i])
+      ctx.clip(shades[j])
+      ctx.fillStyle='#050609'
+      ctx.globalAlpha=.7
+      ctx.fillRect(frame.left,frame.top,frame.width,frame.height)
+      ctx.restore()
+    }
+    ctx.save()
+    ctx.lineWidth=1.5
+    ctx.lineCap='butt'
+    for (const [curve,{operator,mesh}] of relations) {
+      ctx.strokeStyle=brushes[graph.equations.FUNC[curve].color]
+      ctx.setLineDash(strictBoundary(operator)?[4,3]:[])
+      ctx.stroke(shape(mesh.boundary,false))
+    }
+    ctx.restore()
   }
 
   private drawDensity(points:Point[],shade:NonNullable<StatsState['shade']>,px:(x:Decimal)=>number,py:(y:Decimal)=>number,brushes:readonly string[]):void {

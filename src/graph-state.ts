@@ -3,7 +3,8 @@ import { D, isSavedNumber, pi } from './numbers'
 import type { Slice } from './state-store'
 import { record } from './state-values'
 import { validStructures } from './templates'
-import { isToken } from './tokens'
+import { isToken, isVariable } from './tokens'
+import { validSliderRange, type SliderRange } from './graph-coefficients'
 
 export type GraphMode = Modes['graph']
 export const graphModes = ['FUNC', 'PAR', 'POL', 'SEQ', '3D'] as const
@@ -112,6 +113,8 @@ export interface GraphState {
   view: GraphView
   plot: PlotState | null
   surface: SurfaceView
+  sliders: Record<string, SliderRange>
+  selectedSlider: string|null
 }
 
 export interface SurfaceTrace { curve:number; ix:number; iy:number; x:string; y:string; z:string|null }
@@ -155,6 +158,7 @@ export const initialGraph = (): GraphState => ({
   },
   table: { start:'0', step:'1', independent:'Auto', dependent:'Auto', manual:[], revealed:[] },
   view: graphView('equations'), plot:null, sequenceOffset:0, surface:initialSurface(),
+  sliders:{}, selectedSlider:null,
 })
 
 export const grouped = (mode: GraphMode): boolean => mode === 'PAR' || mode === 'SEQ'
@@ -292,6 +296,15 @@ export const graphSlice: Slice<GraphState> = {
     const table = record(data.table)
     const revealed = savedArray(table.revealed)
     if (!revealed.every(item => typeof item === 'string')) throw new Error('Invalid saved table cells.')
+    const sliders=Object.fromEntries(Object.entries(record(data.sliders)).map(([name,value])=>{
+      const saved=record(value)
+      const range={min:savedReal(saved.min),max:savedReal(saved.max),step:savedReal(saved.step)}
+      if (!isVariable(name)||name==='X'||!validSliderRange(range)) throw new Error('Invalid saved slider range.')
+      return [name,range]
+    }))
+    const selectedSlider=data.selectedSlider
+    if (selectedSlider!==null&&(!isVariable(typeof selectedSlider==='string'?selectedSlider:undefined)||selectedSlider==='X'))
+      throw new Error('Invalid saved slider selection.')
     return {
       equations:savedEquations, windows:windowMap(data.windows), previous:windowMap(data.previous),
       zoomMemory:windowMap(data.zoomMemory), factors:pair(data.factors),
@@ -299,6 +312,7 @@ export const graphSlice: Slice<GraphState> = {
       table:{start:savedReal(table.start),step:savedReal(table.step),independent:choice(table.independent,['Auto','Ask']),
         dependent:choice(table.dependent,['Auto','Ask']), manual:savedArray(table.manual).map(savedReal), revealed:[...revealed]},
       view:readView(data.view), plot:readPlot(data.plot),sequenceOffset:savedIndex(data.sequenceOffset,0,2),surface:readSurface(data.surface),
+      sliders,selectedSlider:typeof selectedSlider==='string'?selectedSlider:null,
     }
   },
 }

@@ -6,7 +6,8 @@ import { clockLabels, clockText, dateText } from './clock'
 import { errorHelp } from './errors'
 import { formatAnswer } from './format'
 import { GraphDisplay, graphStatus, HORIZONTAL_HOME_TOP } from './graph-display'
-import { GraphMath } from './graph-math'
+import { GraphMath, type GraphHit } from './graph-math'
+import type { Position } from './graph-touch'
 import { activeWindow,graphView } from './graph-state'
 import { matrixStatus } from './matrix-controller'
 import { paintMatrix } from './matrix-display'
@@ -83,6 +84,10 @@ export class Display {
     this.paint()
   }
 
+  nearestGraphPoint(position:Position):GraphHit|undefined {
+    if (this.canvas.hasAttribute('data-plot-touch')) return this.graphDisplay.nearest(position)
+  }
+
   private setFont(size: number, bold = false): void {
     setScreenFont(this.context, size, bold ? 600 : 400)
   }
@@ -131,6 +136,8 @@ export class Display {
     this.canvas.dataset.theme = modes.screenTheme
     const palette = screenPalette(ctx)
     this.canvas.toggleAttribute('data-surface',modes.graph==='3D'&&screen.kind==='graph'&&graph.view.panel==='plot')
+    this.canvas.toggleAttribute('data-plot-touch',modes.graph!=='3D'&&screen.kind==='graph'&&graph.view.panel==='plot'&&
+      ['free','trace','result'].includes(graph.plot?.intent??''))
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     this.syncReadout(home, screen, modes)

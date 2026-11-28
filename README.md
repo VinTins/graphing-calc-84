@@ -57,6 +57,12 @@ Keep history after CLEAR is ON by default in MODE. Press CLEAR on a blank line t
 - Tap the active Home input line to open the phone keyboard. Type or paste expressions such as `x^2-5x+6`, `sqrt(16)`, or `2pi`. Use the keyboard or keypad **ENTER** to calculate. On a syntax error, choose **2:Goto** to return to the bad spot.
 - Hold a key with a blue 2nd label for half a second to use that function. **MODE → Long-press for 2nd** is on by default. It is saved offline and included in backups.
 
+## M13 touch graphing
+
+- On a 2D graph, pinch to zoom and drag with two fingers to pan. Double-tap to restore the previous window. Tap near a curve to show the closest point and its coordinates.
+- In **FUNC** mode, graphing an equation with an unstored coefficient, such as **AX²**, shows a slider below the graph. Choose a coefficient in the dropdown and tap **Range** to edit its minimum, maximum, step, or value. Moving a slider stores the coefficient in calculator memory.
+- To graph an implicit equation or inequality, include **Y** in the relation in **Y=**. For example, enter **X²+Y²=25** or **Y>2X+1**. The TEST menu at **2nd → MATH** contains the comparison operators. Dashed boundaries indicate strict inequalities.
+
 ## M3 graphing shortcuts
 
 - Use **Y=** to enter an equation and **GRAPH** to plot it. In the Y= editor, move left to the **=** column and press **ENTER** to toggle the curve. The first column opens the style and color settings.
@@ -139,5 +145,6 @@ Turn **CAS** on and press **APPS**. The engineering commands are also in **CATAL
 
 - Choose **MODE → Graph → 3D**. Open **Y=** to enter `z1`–`z9` as functions of `X` and `Y`. Use **X,T,θ,n** for `X` and **ALPHA → 1** for `Y`.
 - **WINDOW** sets the x, y, and z bounds and the grid. The default is 20 × 20 cells. Open **GRAPH**, then drag or use the arrows to rotate and pinch or press **+** and **−** to zoom.
+- **ZOOM → ZoomFit** fits the displayed surface heights to the Z window. The X/Y bounds and camera stay in place.
 - **2nd → ZOOM (FORMAT)** switches between shaded and wireframe surfaces. Press **TRACE** to start in the middle of the grid and use the arrows to move one cell at a time. Press **TRACE** again to select the next enabled surface.
 - In landscape, the screen moves to the left and all keys fit into two groups on the right. Rotating preserves the open menu, current input, and graph. The 3D equations, window, camera, and trace are included in backups and restored offline.

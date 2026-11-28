@@ -4,12 +4,15 @@ import {
   activeWindow, curveName, enabledCurves, equationLabels, parameterName, rowForCurve, standardWindow,
   type CalcAction, type GraphMode, type GraphState, type WindowValues,
 } from './graph-state'
-import { evaluate,prepareGraphExpression,type MathMemory } from './math'
+import { evaluate,prepareGraphExpression,prepareSurfaceExpression,type MathMemory } from './math'
 import type { StatsState } from './stats-state'
 import { numericOperation } from './math-functions'
 import type { Modes } from './modes'
 import { asReal, D, decode, pi, real, trig, type Value, zero } from './numbers'
 import { readSystemVariable } from './system-variables'
+import type { PlotFrame } from './graph-touch'
+import { defaultCoefficient, graphCoefficients } from './graph-coefficients'
+import { graphRelation, type Relation } from './graph-relations'
 
 export interface Point { x: Decimal; y: Decimal; p: Decimal }
 export interface TableColumn { name: string; curve: number; component: 'x' | 'y' | 'term' }
@@ -17,6 +20,9 @@ export const PLOT_WIDTH = 290
 export const PLOT_HEIGHT = 160
 export const plotWidth = (modes:Modes): number => modes.split==='GRAPH-TABLE'?144:PLOT_WIDTH
 export const plotHeight = (modes:Modes): number => modes.split==='HORIZONTAL'?80:PLOT_HEIGHT
+export const plotFrame = (modes:Modes):PlotFrame => ({left:15,top:45,width:plotWidth(modes),height:plotHeight(modes)})
+
+export interface GraphHit { curve:number; parameter:Decimal; boundary?:Point }
 
 const pairedAxes = {uv:[0,1],vw:[1,2],uw:[0,2]} as const
 
@@ -35,18 +41,79 @@ export class GraphMath {
   private readonly lastTerm = new Map<number, number>()
   private readonly evaluators=new Map<string,(parameter:Decimal)=>Value>()
   private readonly memory:MathMemory
+  private readonly functionMemory:MathMemory
+  readonly relations=new Map<number,Relation>()
+  private readonly relationEvaluators=new Map<number,(x:Decimal,y:Decimal)=>Decimal>()
 
   constructor(readonly graph: GraphState, readonly modes: Modes, memory: MathMemory, private readonly stats?:StatsState) {
     this.mode = modes.graph
     this.window = activeWindow(graph,modes)
+    let variables=memory.variables
+    if (this.mode==='FUNC') {
+      for (const curve of enabledCurves(graph,'FUNC')) {
+        const relation=graphRelation(graph.equations.FUNC[curve].tokens)
+        if (relation) this.relations.set(curve,relation)
+      }
+      const missing=graphCoefficients(graph,variables).filter(name=>variables[name]===undefined)
+      if (missing.length) variables={...variables,...Object.fromEntries(missing.map(name=>[name,defaultCoefficient]))}
+    }
     this.memory={...memory,lists:stats?.lists??memory.lists}
+    this.functionMemory=variables===memory.variables?this.memory:{...this.memory,variables}
   }
 
   curves(): number[] {
     const curves = enabledCurves(this.graph,this.mode)
     const axes = this.sequenceAxes()
     if (axes) return axes.every(curve=>curves.includes(curve)) ? [axes[0]] : []
-    return curves
+    return curves.filter(curve=>!this.relations.has(curve))
+  }
+
+  relationValue(curve:number,x:Decimal,y:Decimal):Decimal {
+    try {
+      let evaluate=this.relationEvaluators.get(curve)
+      if (!evaluate) {
+        const relation=this.relations.get(curve)
+        if (!relation) throw new CalcError('UNDEFINED',0)
+        const left=prepareSurfaceExpression(relation.left,this.functionMemory,this.modes,this.reference)
+        const right=prepareSurfaceExpression(relation.right,this.functionMemory,this.modes,this.reference)
+        evaluate=(x,y)=>asReal(left(x,y),0).minus(asReal(right(x,y),0))
+        this.relationEvaluators.set(curve,evaluate)
+      }
+      return evaluate(x,y)
+    } catch (cause) {
+      if (cause instanceof CalcError) throw new EquationError(cause,'FUNC',curve)
+      throw cause
+    }
+  }
+
+  safeRelationValue(curve:number,x:Decimal,y:Decimal):Decimal|undefined {
+    try {
+      const value=this.relationValue(curve,x,y)
+      if (value.isFinite()) return value
+    } catch (error) {
+      if (!(error instanceof CalcError)&&!(error instanceof RangeError)) throw error
+    }
+  }
+
+  snapRelation(curve:number,point:Point):Point {
+    const dx=new D(this.window.Xmax).minus(this.window.Xmin).div(10000)
+    const dy=new D(this.window.Ymax).minus(this.window.Ymin).div(10000)
+    let {x,y}=point
+    for (let i=0;i<5;i++) {
+      const value=this.safeRelationValue(curve,x,y)
+      if (!value||value.isZero()) break
+      const sx=this.safeRelationValue(curve,x.plus(dx),y),sy=this.safeRelationValue(curve,x,y.plus(dy))
+      if (!sx||!sy) break
+      const gx=sx.minus(value),gy=sy.minus(value)
+      const size=gx.times(gx).plus(gy.times(gy))
+      if (!size.isFinite()||size.isZero()) break
+      const factor=value.div(size)
+      const nextX=x.minus(dx.times(gx).times(factor)),nextY=y.minus(dy.times(gy).times(factor))
+      if (!nextX.isFinite()||!nextY.isFinite()||nextX.minus(x).abs().gt(dx.times(1000))||
+          nextY.minus(y).abs().gt(dy.times(1000))) break
+      x=nextX;y=nextY
+    }
+    return {x,y,p:x}
   }
 
   private sequenceAxes(): readonly [number,number] | undefined {
@@ -136,7 +203,8 @@ export class GraphMath {
       const lookup=mode+':'+row
       let evaluate=this.evaluators.get(lookup)
       if(!evaluate) {
-        evaluate=prepareGraphExpression(tokens,this.memory,this.modes,this.reference,parameterName[mode])
+        evaluate=prepareGraphExpression(tokens,mode==='FUNC'?this.functionMemory:this.memory,
+          this.modes,this.reference,parameterName[mode])
         this.evaluators.set(lookup,evaluate)
       }
       return evaluate(p)
@@ -241,6 +309,7 @@ export class GraphMath {
 
   columns(): TableColumn[] {
     return enabledCurves(this.graph,this.mode).flatMap((curve): TableColumn[] => {
+      if (this.relations.has(curve)) return []
       const row = rowForCurve(this.mode,curve)
       const name = equationLabels[this.mode][row]
       if (this.mode === 'PAR') return [{name,curve,component:'x'},{name:equationLabels.PAR[row+1],curve,component:'y'}]

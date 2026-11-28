@@ -107,3 +107,10 @@ The supplied key map and test expectations define the app. Use the [version 5.8.
 ## M11 follow-up
 
 - **What does 3D ZoomFit measure?** Use the minimum and maximum real heights of every enabled surface on the current X/Y grid. Keep the camera, X/Y limits, and grid. Give a constant surface a small symmetric span. Raise ERR:UNDEFINED if the grid has no real heights. Shaded triangles and wireframe edges stop at the Z planes without filling in the cut surface. [TI-89 Titanium Guidebook](https://education.ti.com/html/eguides/graphing/89-Titanium/PDFs/TI-89-Guidebook_EN.pdf)
+
+## M13
+
+- **Which screens accept touch graphing?** Pinch and two-finger drag act on the 2D graph pane, including split graph views. Store the window from the start of each gesture as the previous window. A double-tap swaps the current and previous windows. A single tap traces the nearest plotted point within 12 logical pixels. Keypad calculation and zoom prompts keep control while active.
+- **Which letters get a slider?** In FUNC mode, offer sliders for unstored variable tokens used in enabled Y= equations, except X and the independent Y in a relation. The graph previews each coefficient at 1. Moving it or saving its range writes a value to calculator memory. Use the selector to reach multiple sliders. The selected coefficient, range, and value survive reopen and Backup and Restore.
+- **What counts as an implicit relation?** A top-level `=`, `<`, `>`, `≤`, or `≥` involving Y is a 2D relation. Comparisons without Y keep their existing calculator behavior. Render contours on a sampled grid and refine trace locations numerically. Tap a relation to trace it. Tables and function CALC tools use the explicit curves.
+- **How was slider speed measured?** At a 390 × 844 viewport and 3× device pixel ratio in Edge with 4× CPU throttling, 35 warmed updates of `AX²` took 14.3 ms at the 95th percentile from input to the next frame with the updated trace. This test used mobile browser emulation.

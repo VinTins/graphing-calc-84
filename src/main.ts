@@ -1,6 +1,9 @@
 import { Calculator,type Modifier } from './calculator'
 import { createCalculatorStore } from './calculator-state'
 import { Display } from './display'
+import { plotFrame } from './graph-math'
+import { bindGraphTouch } from './graph-touch'
+import { bindGraphSliders } from './slider-controls'
 import { createKeypad } from './keypad'
 import { bindNativeEntry } from './native-entry'
 import { openPersistence, type Persistence } from './persistence'
@@ -49,6 +52,17 @@ const display = new Display(canvas, readout, nativeEntry, store, () => calculato
 store.subscribe(() => display.refresh())
 display.refresh()
 bindSurfaceGestures(canvas,(yaw,pitch,scale)=>calculator.moveSurface(yaw,pitch,scale))
+bindGraphTouch(canvas,{
+  frame:()=>plotFrame(store.state.modes),
+  window:()=>calculator.touchGraphWindow(),
+  move:(base,from,to,scale,remember)=>calculator.moveGraphByTouch(base,from,to,scale,remember),
+  trace:position=>{
+    const hit=display.nearestGraphPoint(position)
+    if (hit) calculator.traceGraphByTouch(hit)
+  },
+  previous:()=>calculator.previousGraphByTouch(),
+})
+bindGraphSliders(element('#graph-sliders',HTMLDivElement),element('#slider-settings',HTMLDialogElement),calculator)
 
 void start()
 

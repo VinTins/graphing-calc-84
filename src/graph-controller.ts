@@ -2,7 +2,7 @@ import type { CalculatorStore, Screen } from './calculator-state'
 import type { Modifier } from './calculator'
 import { fUpperQuantile, quantile, shadeWindow } from './distributions'
 import { CalcError } from './errors'
-import { centered, EquationError, GraphMath, plotHeight, plotWidth, windowBox, zoomPreset, type Point } from './graph-math'
+import { centered, EquationError, GraphMath, plotHeight, plotWidth, windowBox, zoomPreset, type GraphHit, type Point } from './graph-math'
 import {
   activeWindow, calcForMode, curveForRow, formatFields, graphColors, graphStyles,
   graphView, initialSurface, maxSurfaceGrid, memoryZoomItems, parameterName, standardWindow, surfaceZoomItems, tableFields, windowFields, zoomItems,
@@ -15,6 +15,8 @@ import type { TestCurve } from './stat-tests'
 import { isStructure, newTemplate, templateSpan, verticalTemplateMove, type Template } from './templates'
 import type { StatsState } from './stats-state'
 import { moveCamera, SurfaceMath } from './surface-math'
+import { gestureWindow, type Position } from './graph-touch'
+import { defaultSliderRange, graphCoefficients, normalizeSliderRange, sliderValue, type SliderRange } from './graph-coefficients'
 
 type EditKey = { token?: string; template?: Template; prefix?: string[] }
 const charts: Readonly<Record<string,GraphPanel>> = { 'y-equations':'equations',window:'window',zoom:'zoom' }
@@ -63,6 +65,59 @@ export class GraphController {
     if (this.mode!=='3D'||this.store.state.screen.kind!=='graph'||this.view.panel!=='plot') return
     const current=this.state.surface,next=moveCamera(current,yaw,pitch,scale)
     if (current.yaw!==next.yaw||current.pitch!==next.pitch||current.zoom!==next.zoom) this.save({surface:next})
+  }
+
+  touchWindow():WindowValues|undefined {
+    const intent=this.state.plot?.intent
+    if (this.mode!=='3D'&&this.store.state.screen.kind==='graph'&&this.view.panel==='plot'&&
+        (intent==='free'||intent==='trace'||intent==='result')) return this.window
+  }
+
+  moveByTouch(base:WindowValues,from:Position,to:Position,scale:number,remember:boolean):boolean {
+    const current=this.touchWindow(),window=gestureWindow(base,from,to,scale)
+    if (!current||!window||['Xmin','Xmax','Ymin','Ymax'].every(key=>new D(window[key]).eq(current[key]))) return false
+    const plot=this.state.plot!
+    this.save({windows:{...this.state.windows,[this.mode]:window},
+      ...(remember?{previous:{...this.state.previous,[this.mode]:base}}:{}),
+      plot:{...plot,intent:'free',visible:false,bounds:[],curves:[],operation:undefined,result:undefined}})
+    return true
+  }
+
+  previousByTouch():void {
+    if (this.touchWindow()&&this.state.previous[this.mode]) this.selectZoom('ZPrevious')
+  }
+
+  traceByTouch(hit:GraphHit):void {
+    if (!this.touchWindow()) return
+    const point=hit.boundary?this.engine.snapRelation(hit.curve,hit.boundary):
+      hit.curve>=10?this.statPoint(hit.curve,hit.parameter):this.engine.safePoint(hit.curve,hit.parameter)
+    if (!point) return
+    this.save({plot:{intent:'trace',curve:hit.curve,parameter:point.p.toString(),x:point.x.toString(),
+      y:point.y.toString(),visible:true,bounds:[],curves:[]},view:{...this.view,draft:null,cursor:0}})
+  }
+
+  selectSlider(name:string):void {
+    if (this.mode==='FUNC'&&this.touchWindow()&&name!==this.state.selectedSlider&&
+        graphCoefficients(this.state,this.store.state.memory.variables).includes(name)) this.save({selectedSlider:name})
+  }
+
+  setSlider(name:string,value:string,range?:SliderRange):boolean {
+    const {memory,stats,matrix,modes}=this.store.state
+    if (this.mode!=='FUNC'||!this.touchWindow()||!graphCoefficients(this.state,memory.variables).includes(name)) return false
+    const limits=range?normalizeSliderRange(range):this.state.sliders[name]??defaultSliderRange
+    if (!limits) return false
+    const amount=sliderValue(value,limits)
+    if (amount===undefined) return false
+    if (!range&&memory.variables[name]===amount) return true
+    const nextMemory={...memory,variables:{...memory.variables,[name]:amount}}
+    const graph={...this.state,sliders:{...this.state.sliders,[name]:limits},selectedSlider:name}
+    if (graph.plot?.visible&&graph.plot.curve<10&&graph.plot.intent==='trace') {
+      const engine=new GraphMath(graph,modes,{...nextMemory,matrices:matrix.values},stats)
+      const p=new D(graph.plot.parameter),point=engine.relations.has(graph.plot.curve)?undefined:engine.safePoint(graph.plot.curve,p)
+      graph.plot=point?{...graph.plot,x:point.x.toString(),y:point.y.toString()}:{...graph.plot,intent:'free',visible:false}
+    }
+    this.store.patch({graph,memory:nextMemory})
+    return true
   }
 
   private traces(engine:GraphMath):number[] {
@@ -413,6 +468,12 @@ export class GraphController {
         if (!(error instanceof CalcError) || ['SYNTAX','ARGUMENT','MEMORY'].includes(error.code)) throw error
       }
     }
+    for (const index of engine.relations.keys()) {
+      const middle=new D(engine.window.Ymin).plus(engine.window.Ymax).div(2)
+      try {engine.relationValue(index,p,middle)} catch (error) {
+        if (!(error instanceof CalcError)||['SYNTAX','ARGUMENT','MEMORY'].includes(error.code)) throw error
+      }
+    }
     for (const index of plotIndices(stats)) buildStatPlot(stats,index,engine.window)
     const available=intent==='trace'?this.traces(engine):curves
     const curve=available.includes(this.state.plot?.curve ?? -1)?this.state.plot!.curve : available[0] ?? 0
@@ -423,8 +484,11 @@ export class GraphController {
     const x=centering&&prior?.visible?new D(prior.x):new D(w.Xmin).plus(w.Xmax).div(2)
     const y=centering&&prior?.visible?new D(prior.y):new D(w.Ymin).plus(w.Ymax).div(2)
     const traced=displayPoint?(curve>=10?this.statPoint(curve,new D(0),w):engine.safePoint(curve,p)):undefined
-    const plot:PlotState={intent,curve,parameter:(traced?.p??p).toString(),x:(traced?.x??x).toString(),y:(traced?.y??y).toString(),
-      visible:intent!=='free',bounds:[],curves:[]}
+    const relationOnlyTrace=intent==='trace'&&!available.length&&engine.relations.size>0
+    if (relationOnlyTrace) this.notice('Tap a relation boundary to trace it.')
+    const plot:PlotState={intent:relationOnlyTrace?'free':intent,curve,
+      parameter:(traced?.p??p).toString(),x:(traced?.x??x).toString(),y:(traced?.y??y).toString(),
+      visible:intent!=='free'&&!relationOnlyTrace,bounds:[],curves:[]}
     this.save({windows:graph.windows,plot,view:graphView('plot')},{kind:'graph'})
   }
 
@@ -565,6 +629,12 @@ export class GraphController {
         this.store.patch({stats})
       }
       else this.showPlot('free')
+    } else if (plot.intent==='trace'&&this.engine.relations.has(plot.curve)) {
+      if (id==='left'||id==='right') {
+        const engine=this.engine,[min,max,step]=engine.domain()
+        const x=D.max(min,D.min(max,new D(plot.x).plus(step.times(id==='left'?-1:1))))
+        this.traceByTouch({curve:plot.curve,parameter:x,boundary:{x,y:new D(plot.y),p:x}})
+      }
     } else if (['up','down','left','right'].includes(id)) {
       if (this.view.draft && (id==='left'||id==='right')) this.editNumeric(id,modifier)
       else this.movePlot(plot,id,modifier)

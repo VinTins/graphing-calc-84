@@ -60,6 +60,62 @@ body {
   inline-size: min(100cqw, calc(100cqh * 4 / 3));
 }
 
+.display:has(.graph-sliders:not([hidden])) {
+  grid-template-rows: minmax(0, 1fr) 42px;
+}
+
+.display:has(.graph-sliders:not([hidden])) .screen-frame {
+  inline-size: min(100cqw, calc((100cqh - 42px) * 4 / 3));
+}
+
+.graph-sliders {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(24px, 8ch) auto;
+  align-items: center;
+  gap: 6px;
+  width: min(100%, 390px);
+  min-width: 0;
+  padding-inline: 3px;
+  color: #e8ebf0;
+  font: 600 12px "Calc Inter", sans-serif;
+}
+
+.graph-sliders[hidden] { display: none; }
+.graph-sliders input { min-width: 0; margin: 0; accent-color: var(--second); }
+.graph-sliders output { text-align: right; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.graph-sliders button, .graph-sliders select, #slider-settings button, #slider-settings input {
+  border: 1px solid #4d5966;
+  border-radius: 6px;
+  padding: 5px;
+  background: #252a32;
+  color: #e8ebf0;
+  font: inherit;
+}
+
+#slider-settings {
+  width: min(320px, 92vw);
+  border: 1px solid #4d5966;
+  border-radius: 14px;
+  padding: 14px;
+  background: #111318;
+  color: #e8ebf0;
+  font: 400 14px "Calc Inter", sans-serif;
+}
+
+#slider-settings::backdrop { background: #0009; }
+#slider-settings[data-keyboard] {
+  top: var(--slider-dialog-top);
+  bottom: auto;
+  max-height: var(--slider-dialog-height);
+  margin: 0 auto;
+}
+#slider-settings h2 { margin: 0 0 10px; font-size: 17px; }
+#slider-settings form { display: grid; gap: 7px; }
+#slider-settings label { display: grid; grid-template-columns: 1fr minmax(0, 1fr); align-items: center; }
+#slider-settings input { min-width: 0; font-size: 16px; }
+#slider-settings [role="alert"] { color: #ff8585; margin: 0; }
+.slider-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+
 canvas {
   display: block;
   inline-size: 100%;
@@ -74,6 +130,7 @@ canvas {
 canvas[data-theme="CLASSIC LCD"] { background: #cad3b6; border-color: #6d7863; }
 canvas[data-surface] { touch-action: none; cursor: grab; }
 canvas[data-surface]:active { cursor: grabbing; }
+canvas[data-plot-touch] { touch-action: none; }
 
 .native-entry {
   position: absolute;

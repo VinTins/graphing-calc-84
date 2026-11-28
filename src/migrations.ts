@@ -13,7 +13,7 @@ import { initialCas } from './cas-state'
 import { migrateCasCatalogSelection } from './catalog'
 import { casTabs } from './cas-commands'
 
-export const SCHEMA_VERSION = 15
+export const SCHEMA_VERSION = 16
 
 export interface SavedState {
   schemaVersion: number
@@ -124,6 +124,15 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
     return { schemaVersion: 15, slices: {
       ...slices, modes: { ...record(slices.modes), longPressSecond: 'ON' }, screen: next,
     } }
+  },
+  15(previous) {
+    const slices=record(previous.slices),program=record(slices.program)
+    const upgrade=(value:unknown)=>({...record(value),sliders:{},selectedSlider:null})
+    const graphDatabases=Object.fromEntries(Object.entries(record(program.graphDatabases)).map(([name,value])=>{
+      const database=record(value)
+      return [name,{...database,graph:upgrade(database.graph)}]
+    }))
+    return {schemaVersion:16,slices:{...slices,graph:upgrade(slices.graph),program:{...program,graphDatabases}}}
   },
 }
 

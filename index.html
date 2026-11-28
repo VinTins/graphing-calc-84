@@ -20,12 +20,32 @@
             inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off"
             spellcheck="false" hidden />
         </div>
+        <div class="graph-sliders" id="graph-sliders" hidden>
+          <select aria-label="Graph coefficient"></select>
+          <input type="range" aria-label="Coefficient value" />
+          <output></output>
+          <button type="button" class="slider-limits" aria-label="Edit slider range">Range</button>
+        </div>
         <button id="update" class="banner update" hidden type="button">Update available – tap to reload</button>
         <div id="notice" class="banner notice" hidden role="status"></div>
       </div>
       <div class="keypad" role="group" aria-label="Calculator keys"></div>
       <output id="readout" class="visually-hidden" aria-live="polite"></output>
     </main>
+    <dialog id="slider-settings" aria-labelledby="slider-title">
+      <form>
+        <h2 id="slider-title"></h2>
+        <label>Minimum <input name="min" type="text" required autocomplete="off" /></label>
+        <label>Maximum <input name="max" type="text" required autocomplete="off" /></label>
+        <label>Step <input name="step" type="text" required autocomplete="off" /></label>
+        <label>Value <input name="value" type="text" required autocomplete="off" /></label>
+        <p role="alert" hidden>Enter a valid range and a positive step that fits inside it.</p>
+        <div class="slider-buttons">
+          <button type="button" class="slider-cancel">Cancel</button>
+          <button type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
     <input id="restore-file" type="file" accept="application/json,.json" hidden />
     <input id="program-file" type="file" accept=".8xp,application/octet-stream" hidden />
     <script type="module" src="/src/main.ts"></script>
