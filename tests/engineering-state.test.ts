@@ -5,6 +5,7 @@ import { createCalculatorStore } from '../src/calculator-state'
 import { initialEngineering } from '../src/engineering-state'
 import { SCHEMA_VERSION } from '../src/migrations'
 import { openPersistence } from '../src/persistence'
+import { initialPython } from '../src/python-state'
 
 const actions = { backup() {}, restore() {}, reset() {} }
 
@@ -15,14 +16,14 @@ describe('Engineering persistence', () => {
     for (const key of ['5', 'store', 'alpha', 'math', 'enter', '2', 'add', 'left', 'apps'])
       calculator.press(key)
     const saved = store.snapshot()
-    const { engineering: _new, ...slices } = saved.slices
+    const { engineering: _engineering, python: _python, ...slices } = saved.slices
     const target = createCalculatorStore()
     const disk = await openPersistence(target, { name: crypto.randomUUID() })
 
     disk.restore(JSON.stringify({ schemaVersion: 16, slices }))
     expect(target.snapshot()).toEqual({
       schemaVersion: SCHEMA_VERSION,
-      slices: { ...slices, engineering: initialEngineering() },
+      slices: { ...slices, engineering: initialEngineering(), python: initialPython() },
     })
     disk.close()
   })

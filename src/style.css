@@ -153,10 +153,15 @@ canvas[data-plot-touch] { touch-action: none; }
 
 .native-entry::selection { background: transparent; }
 
-.engineering-launch {
+.apps-launchers {
   position: absolute;
   top: 15%;
   right: 5%;
+  display: flex;
+  gap: 4px;
+}
+
+.apps-launchers button {
   border: 1px solid #4aa3df;
   border-radius: 6px;
   padding: 3px 6px;
@@ -241,6 +246,105 @@ canvas[data-plot-touch] { touch-action: none; }
 .engineering-result :is(th, td) { border-bottom: 1px solid var(--engineering-line); padding: 2px 4px; }
 .engineering-panel details { margin-top: 7px; }
 .engineering-panel details p { margin: 4px 0; }
+
+.calculator:has(.python-app:not([hidden])) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.calculator:has(.python-app:not([hidden])) > .display { display: contents; }
+.calculator:has(.python-app:not([hidden])) :is(.screen-frame, .graph-sliders, .keypad) { display: none; }
+.calculator:has(.python-app:not([hidden])):has(.update:not([hidden])) { grid-template-rows: minmax(0, 1fr) auto; }
+.calculator:has(.python-app:not([hidden])) .update:not([hidden]) { position: static; grid-row: 2; margin-block-start: 4px; }
+
+.python-app {
+  --python-paper: #111318;
+  --python-ink: #e8ebf0;
+  --python-muted: #a9b2c0;
+  --python-field: #252a32;
+  --python-line: #526174;
+  --python-error: #ff8585;
+  display: flex;
+  grid-row: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--python-line);
+  border-radius: 16px;
+  background: var(--python-paper);
+  color: var(--python-ink);
+  font: 400 14px "Calc Inter", sans-serif;
+}
+
+.python-app[data-theme="CLASSIC LCD"] {
+  --python-paper: #cad3b6;
+  --python-ink: #20291f;
+  --python-muted: #45543e;
+  --python-field: #dce3cc;
+  --python-line: #6d7863;
+  --python-error: #762525;
+  color-scheme: light;
+}
+
+.python-app [hidden], .python-app[hidden] { display: none; }
+.python-app header, .python-app footer, .python-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.python-app header { padding: 8px 10px; border-bottom: 1px solid var(--python-line); }
+.python-app h2, .python-app h3 { margin: 0; font-size: 17px; }
+.python-app footer { justify-content: flex-end; }
+.python-status { flex: 1; min-width: 0; margin: 0; color: var(--python-muted); font-size: 12px; }
+.python-editor, .python-console {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 9px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+}
+.python-editor { grid-template-rows: auto minmax(5rem, 1fr) auto auto; }
+.python-console { grid-template-rows: minmax(5rem, 1fr) auto; }
+.python-toolbar select { flex: 1; width: 0; }
+.python-app :is(input, textarea, select, button, pre) {
+  min-width: 0;
+  border: 1px solid var(--python-line);
+  border-radius: 7px;
+  padding: 7px;
+  background: var(--python-field);
+  color: var(--python-ink);
+  font: inherit;
+}
+.python-app :is(input, textarea, pre) {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+.python-app :is(button, select, summary) { touch-action: manipulation; }
+.python-app button { flex-shrink: 0; min-height: 32px; }
+.python-app :is(textarea, input) { font-size: 16px; }
+.python-app :is(textarea, pre) { font-family: ui-monospace, monospace; line-height: 1.42; }
+.python-app textarea { resize: none; tab-size: 4; }
+.python-app pre { margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.python-app :is(.python-dialog-error, pre[data-result="error"]) { color: var(--python-error); }
+.python-stdin { color: var(--python-muted); }
+.python-stdin label { display: block; margin: 6px 0 4px; }
+.python-stdin textarea { display: block; width: 100%; height: 65px; }
+.python-app :is(.python-run, .python-rerun, .python-dialog-submit) { border-color: var(--second); font-weight: 600; }
+.python-dialog {
+  inset-block-start: calc(var(--keyboard-viewport-offset, 0px) + 12px);
+  inset-block-end: auto;
+  margin: 0 auto;
+  max-height: calc(var(--keyboard-viewport-height, 100dvh) - 24px);
+  width: min(90vw, 340px);
+  padding: 14px;
+  border: 1px solid var(--python-line);
+  border-radius: 12px;
+  background: var(--python-paper);
+  color: var(--python-ink);
+}
+.python-dialog::backdrop { background: #0009; }
+.python-dialog form, .python-name-label { display: grid; gap: 7px; }
+.python-dialog p { margin: 0; }
 
 .keypad {
   display: grid;

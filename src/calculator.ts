@@ -235,7 +235,7 @@ export class Calculator {
       else if(screen.kind==='about') {
         if(id==='clear'||id==='enter')this.store.patch({screen:{kind:'mem',selected:5}})
       }
-      else this.pressSystemMenu(screen, id)
+      else if (screen.kind!=='python') this.pressSystemMenu(screen, id)
     }
     this.redraw()
   }

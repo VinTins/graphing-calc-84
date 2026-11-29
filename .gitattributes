@@ -1,0 +1,3 @@
+/public/python/pyodide*.mjs -text
+/public/python/pyodide-lock.json -text
+/public/python/*-LICENSE.txt -text

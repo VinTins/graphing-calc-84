@@ -19,8 +19,11 @@
           <input class="native-entry" type="text" aria-label="Calculator input" aria-describedby="readout"
             inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off"
             spellcheck="false" hidden />
-          <button type="button" class="engineering-launch" hidden>ENGINEERING</button>
-          <section class="engineering-panel" aria-labelledby="engineering-title" hidden>
+          <div class="apps-launchers">
+            <button type="button" class="engineering-launch" hidden>ENGINEERING</button>
+            <button type="button" class="python-launch" hidden>PYTHON</button>
+          </div>
+          <section class="engineering-panel" aria-labelledby="engineering-title" data-native-keyboard hidden>
             <header>
               <h2 id="engineering-title"></h2>
               <button type="button" class="engineering-back">Back</button>
@@ -55,6 +58,54 @@
         <div id="notice" class="banner notice" hidden role="status"></div>
       </div>
       <div class="keypad" role="group" aria-label="Calculator keys"></div>
+      <section class="python-app" aria-labelledby="python-title" data-native-keyboard hidden>
+        <header>
+          <h2 id="python-title">Python</h2>
+          <p class="python-status" role="status"></p>
+          <button class="python-exit" type="button">Exit Python</button>
+        </header>
+        <div class="python-editor">
+          <div class="python-toolbar">
+            <select aria-label="Python script"></select>
+            <button class="python-new" type="button">New</button>
+            <button class="python-rename" type="button">Rename</button>
+            <button class="python-delete" type="button">Delete</button>
+          </div>
+          <textarea class="python-code" aria-label="Python code" placeholder="print(2**10)" autocapitalize="off"
+            autocomplete="off" autocorrect="off" spellcheck="false" wrap="off"></textarea>
+          <details class="python-stdin">
+            <summary>Input for input()</summary>
+            <label for="python-input">Enter one line per input() call before running.</label>
+            <textarea id="python-input" aria-label="Python input lines" autocapitalize="off"
+              autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+          </details>
+          <footer>
+            <button class="python-show-output" type="button">Output</button>
+            <button class="python-run" type="button">Run</button>
+          </footer>
+        </div>
+        <div class="python-console" hidden>
+          <pre tabindex="0" aria-label="Python output"></pre>
+          <footer>
+            <button class="python-edit" type="button">Editor</button>
+            <button class="python-stop" type="button" hidden>Stop</button>
+            <button class="python-rerun" type="button">Run again</button>
+          </footer>
+        </div>
+        <dialog class="python-dialog" aria-labelledby="python-dialog-title">
+          <form>
+            <h3 id="python-dialog-title"></h3>
+            <label class="python-name-label">Script name <input class="python-name" type="text" autocapitalize="off"
+              autocomplete="off" autocorrect="off" spellcheck="false" placeholder="example.py"></label>
+            <p class="python-delete-message" hidden></p>
+            <p class="python-dialog-error" role="alert" hidden></p>
+            <footer>
+              <button class="python-dialog-cancel" type="button">Cancel</button>
+              <button class="python-dialog-submit" type="submit"></button>
+            </footer>
+          </form>
+        </dialog>
+      </section>
       <output id="readout" class="visually-hidden" aria-live="polite"></output>
     </main>
     <dialog id="slider-settings" aria-labelledby="slider-title">

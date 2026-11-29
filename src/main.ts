@@ -9,6 +9,7 @@ import { createKeypad } from './keypad'
 import { bindNativeEntry } from './native-entry'
 import { openPersistence, type Persistence } from './persistence'
 import { MAX_PROGRAM_FILE_BYTES,ProgramFileError,readProgramFile } from './program-file'
+import { bindPythonApp } from './python-app'
 import { bindSurfaceGestures } from './surface-gestures'
 import { offerUpdates } from './updates'
 import './style.css'
@@ -68,11 +69,12 @@ bindGraphSliders(element('#graph-sliders',HTMLDivElement),element('#slider-setti
 const engineeringPanel=bindEngineeringPanel(element('.engineering-panel',HTMLElement),
   element('.engineering-launch',HTMLButtonElement),calculator)
 paintEngineering=engineeringPanel.paint
+bindPythonApp(element('.python-app',HTMLElement),element('.python-launch',HTMLButtonElement),calculator)
 
 void start()
 
 document.querySelector('.calculator')?.addEventListener('contextmenu', event => {
-  if (event.target !== nativeEntry) event.preventDefault()
+  if (event.target !== nativeEntry && !(event.target instanceof Element && event.target.closest('.python-app'))) event.preventDefault()
 })
 
 async function start() {

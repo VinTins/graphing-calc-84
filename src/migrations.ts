@@ -13,8 +13,9 @@ import { initialCas } from './cas-state'
 import { migrateCasCatalogSelection } from './catalog'
 import { casTabs } from './cas-commands'
 import { initialEngineering } from './engineering-state'
+import { initialPython } from './python-state'
 
-export const SCHEMA_VERSION = 17
+export const SCHEMA_VERSION = 18
 
 export interface SavedState {
   schemaVersion: number
@@ -137,6 +138,9 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
   },
   16(previous) {
     return {schemaVersion:17,slices:{...record(previous.slices),engineering:initialEngineering()}}
+  },
+  17(previous) {
+    return {schemaVersion:18,slices:{...record(previous.slices),python:initialPython()}}
   },
 }
 

@@ -158,3 +158,11 @@ Press **APPS**, then tap **ENGINEERING**. Choose a numbered tool with the keypad
 - **Laplace / Fourier** runs forward and inverse symbolic transforms in Giac. Open **Giac conventions** for the one-sided Laplace definition and the angular-frequency Fourier normalization. [Giac Fourier convention](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac/doc/en/cascmd_en/cascmd_en715.html)
 - **Boolean logic** simplifies expressions of up to six variables and shows every truth-table row. Use `not`, `and`, `xor`, and `or`.
 - **IEEE 754 viewer** shows the sign, exponent, and mantissa bits and the hex encoding of a decimal in single or double precision.
+
+## M15 Python
+
+Press **APPS → PYTHON**, choose **New**, and name the script. Type or paste Python into the editor, then press **Run**. Try `print(2**10)` or import `math` and try `print(math.sqrt(16))`. The **Output** screen shows printed text and errors with line numbers. Press **Stop** to end a running script.
+
+For scripts that call `input()`, expand **Input for input()** and type one response per line before pressing **Run**. You can select, rename, and delete saved scripts in the editor. Scripts, input lines, and the last output per script are stored locally and included in MEM backups.
+
+Pyodide runs in a separate worker when you open Python or run a script. The first online app load caches the Python runtime for offline use. The bundled standard library includes `math` and `random`. [Pyodide source and licenses](public/python/SOURCES.txt)

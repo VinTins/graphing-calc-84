@@ -13,12 +13,13 @@ export function bindNativeEntry(field: HTMLInputElement, calculator: Calculator)
   let length = 0
   let updating = false
   const viewport = window.visualViewport
+  const appField = (target: EventTarget | null) =>
+    (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && target.closest('[data-native-keyboard]')
 
   function updateViewport() {
     const style = document.documentElement.style
     const focused=document.activeElement
-    const engineering=focused instanceof HTMLInputElement&&focused.closest('.engineering-panel')
-    const keyboard = (focused === field||engineering) && viewport?.scale === 1 &&
+    const keyboard = (focused === field||appField(focused)) && viewport?.scale === 1 &&
       viewport.height < document.documentElement.clientHeight - 1
     if (keyboard) {
       style.setProperty('--keyboard-viewport-height', Math.floor(viewport.height) + 'px')
@@ -108,10 +109,10 @@ export function bindNativeEntry(field: HTMLInputElement, calculator: Calculator)
   viewport?.addEventListener('resize', updateViewport)
   viewport?.addEventListener('scroll', updateViewport)
   document.addEventListener('focusin',event=>{
-    if (event.target instanceof HTMLInputElement&&event.target.closest('.engineering-panel')) updateViewport()
+    if (appField(event.target)) updateViewport()
   })
   document.addEventListener('focusout',event=>{
-    if (event.target instanceof HTMLInputElement&&event.target.closest('.engineering-panel')) queueMicrotask(updateViewport)
+    if (appField(event.target)) queueMicrotask(updateViewport)
   })
   commit()
   return commit

@@ -3,6 +3,7 @@ import { openDB } from 'idb'
 import { describe, expect, it, vi } from 'vitest'
 import { initialGraph } from '../src/graph-state'
 import { initialEngineering } from '../src/engineering-state'
+import { initialPython } from '../src/python-state'
 import { initialMatrices } from '../src/matrix-state'
 import { initialStats } from '../src/stats-state'
 import { initialSolver } from '../src/solver-state'
@@ -174,7 +175,7 @@ describe('whole-store saves', () => {
     expect(store.snapshot()).toEqual({
       schemaVersion: SCHEMA_VERSION,
       slices: { ...previous.slices, graph: initialGraph(), stats: initialStats(), matrix: initialMatrices(), solver: initialSolver(),
-        program: initialPrograms(), cas: { bindings: {} }, engineering: initialEngineering(),
+        program: initialPrograms(), cas: { bindings: {} }, engineering: initialEngineering(), python: initialPython(),
         home: { ...previous.slices.home, hiddenBefore: 0 }, modes: initialModes() },
     })
     store.patch({ modes: { ...store.state.modes, angle: 'DEGREE', entry: 'MATHPRINT', complex: 'a+bi' } })
