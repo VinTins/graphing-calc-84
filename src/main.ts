@@ -9,6 +9,7 @@ import { createKeypad } from './keypad'
 import { bindFormulaApp, bindSessionsApp } from './m16-apps'
 import { bindNativeEntry } from './native-entry'
 import { openPersistence, type Persistence } from './persistence'
+import { bindPngSharing } from './png-share'
 import { MAX_PROGRAM_FILE_BYTES,ProgramFileError,readProgramFile } from './program-file'
 import { bindPythonApp } from './python-app'
 import { bindSurfaceGestures } from './surface-gestures'
@@ -22,6 +23,7 @@ const readout = element('#readout', HTMLOutputElement)
 const nativeEntry = element('.native-entry', HTMLInputElement)
 const notice = element('#notice', HTMLDivElement)
 const update = element('#update', HTMLButtonElement)
+const themeColor = element('meta[name="theme-color"]', HTMLMetaElement)
 const fileInput = element('#restore-file', HTMLInputElement)
 const programFileInput = element('#program-file', HTMLInputElement)
 let noticeTimer: number | undefined
@@ -43,6 +45,8 @@ const calculator = new Calculator(store, {
     void persistence?.flush()
     showNotice('RAM reset complete.')
   },
+  rememberShareScreen() { sharing.rememberScreen() },
+  share() { sharing.shareFromMem() },
   importProgram() {
     programFileInput.value=''
     programFileInput.click()
@@ -53,8 +57,17 @@ const calculator = new Calculator(store, {
 }, () => {display.refresh();syncKeys?.(calculator.modifier);paintEngineering?.()}, showNotice)
 const commitNativeEntry = bindNativeEntry(nativeEntry, calculator)
 const display = new Display(canvas, readout, nativeEntry, store, () => calculator.modifier,()=>calculator.casStatus)
-store.subscribe(() => display.refresh())
-display.refresh()
+function refreshDisplay(): void {
+  const theme = store.state.modes.screenTheme
+  if (document.documentElement.dataset.theme !== theme) {
+    document.documentElement.dataset.theme = theme
+    themeColor.content = theme === 'MODERN LIGHT' ? '#e4ebf4' : '#1a1a1a'
+  }
+  display.refresh()
+}
+store.subscribe(refreshDisplay)
+refreshDisplay()
+const sharing = bindPngSharing(canvas, element('#share-png', HTMLDialogElement), store, downloadFile)
 bindSurfaceGestures(canvas,(yaw,pitch,scale)=>calculator.moveSurface(yaw,pitch,scale))
 bindGraphTouch(canvas,{
   frame:()=>plotFrame(store.state.modes),

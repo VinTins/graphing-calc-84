@@ -18,6 +18,18 @@ export const classicScreen: typeof modernScreen = {
   curves: ['#173D68','#7A252E','#285226','#695214','#5C326D','#713D15','#273224'],
 }
 
+export const modernLightScreen: typeof modernScreen = {
+  background: '#F8FAFD', off: '#EDF2F8', rule: '#D6DFEB', border: '#A5B4C8',
+  text: '#17263C', input: '#30445E', muted: '#4A5E77', result: '#10243D',
+  accent: '#075483', error: '#A32438', selected: '#DCECF8',
+  axis: '#60758E', grid: '#DFE7F0', marker: '#83500C', family: modernScreen.family,
+  curves: ['#14548E', '#992E45', '#216343', '#725313', '#653B83', '#873E20', '#293E5B'],
+}
+
+const palettes: Record<Modes['screenTheme'], typeof modernScreen> = {
+  MODERN: modernScreen, 'CLASSIC LCD': classicScreen, 'MODERN LIGHT': modernLightScreen,
+}
+
 export const lightGraphBackground = '#CAD3CD'
 export const lightGraphCurves = ['#173D68','#7A252E','#285226','#695214','#5C326D','#713D15','#273224']
 
@@ -36,13 +48,14 @@ export const screenPalette = (ctx: CanvasRenderingContext2D) => themes.get(ctx) 
 
 export function graphPaper(ctx: CanvasRenderingContext2D, background: GraphFormat['background']): string {
   const palette = screenPalette(ctx)
-  if (background === 'Light') return palette === modernScreen ? lightGraphBackground : '#DBE3C9'
-  if (background === 'Dark') return palette === modernScreen ? '#0C0E12' : '#B9C3A7'
+  if (background === 'Light') return palette === modernScreen ? lightGraphBackground :
+    palette === modernLightScreen ? '#FFFFFF' : '#DBE3C9'
+  if (background === 'Dark') return palette === classicScreen ? '#B9C3A7' : '#0C0E12'
   return palette.background
 }
 
 export function useScreenTheme(ctx: CanvasRenderingContext2D, theme: Modes['screenTheme']): void {
-  themes.set(ctx, theme === 'CLASSIC LCD' ? classicScreen : modernScreen)
+  themes.set(ctx, palettes[theme])
 }
 
 export function setScreenFont(ctx: CanvasRenderingContext2D, size: number, weight = 400): void {

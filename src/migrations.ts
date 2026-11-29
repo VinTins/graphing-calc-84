@@ -16,7 +16,7 @@ import { initialEngineering } from './engineering-state'
 import { initialPython } from './python-state'
 import { initialFormula, initialSessions } from './m16-state'
 
-export const SCHEMA_VERSION = 19
+export const SCHEMA_VERSION = 20
 
 export interface SavedState {
   schemaVersion: number
@@ -145,6 +145,10 @@ const migrations: Record<number, (previous: RecordValue) => RecordValue> = {
   },
   18(previous) {
     return {schemaVersion:19,slices:{...record(previous.slices),formula:initialFormula(),sessions:initialSessions()}}
+  },
+  19(previous) {
+    // Modern Light is appended, so both existing theme values and MODE column indices still apply.
+    return { schemaVersion: 20, slices: record(previous.slices) }
   },
 }
 

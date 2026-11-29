@@ -172,3 +172,8 @@ Pyodide runs in a separate worker when you open Python or run a script. The firs
 - Press **APPS → FORMULAS** and select a category and formula. Fill in the known values, choose units, leave the unknown blank, and press **Solve**. For final velocity, enter 0 m/s, 9.8 m/s², and 2 s to get 19.6 m/s.
 - Press **2nd → + (MEM) → Sessions** and choose **Save current history**. Select a saved session to reopen it on Home, rename it, or delete it. Reopening restores the history, current entry, cursor, and Ans from that session. The rest of calculator memory stays as it was.
 - The active formula draft and named sessions are available offline and included in MEM backups.
+
+## M17 sharing and Modern Light
+
+- In **MODE → Screen theme**, choose **MODERN LIGHT** for a light display and matching keypad. **MODERN** and **CLASSIC LCD** remain available. The theme is saved locally and in MEM backups.
+- Press **2nd → + (MEM) → Share**, or hold the calculator display, to preview a PNG. Choose **Screen**, **Calculation**, or **Graph**, then tap **Share PNG**. If the browser cannot share PNG files, tap **Download PNG**. Image generation and downloads work offline.

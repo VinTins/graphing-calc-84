@@ -160,6 +160,21 @@
       </section>
       <output id="readout" class="visually-hidden" aria-live="polite"></output>
     </main>
+    <dialog id="share-png" aria-labelledby="share-title">
+      <h2 id="share-title">Share as PNG</h2>
+      <fieldset aria-label="Image to share">
+        <label><input type="radio" name="share-image" value="screen" checked>Screen</label>
+        <label><input type="radio" name="share-image" value="calculation">Calculation</label>
+        <label><input type="radio" name="share-image" value="graph">Graph</label>
+      </fieldset>
+      <img alt="PNG preview" hidden>
+      <output class="share-status" role="status"></output>
+      <footer>
+        <button class="share-cancel" type="button">Cancel</button>
+        <button class="share-download" type="button" hidden>Download PNG</button>
+        <button class="share-action" type="button" disabled>Share PNG</button>
+      </footer>
+    </dialog>
     <dialog id="slider-settings" aria-labelledby="slider-title">
       <form>
         <h2 id="slider-title"></h2>

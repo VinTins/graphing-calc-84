@@ -20,7 +20,7 @@ import { inputText } from './tokens'
 import { SurfaceDisplay, traceLabels } from './surface-display'
 import { closestOnSegment, type Position, type PlotFrame } from './graph-touch'
 import { RelationGrid, strictBoundary, type RelationMesh, type RelationOperator } from './graph-relations'
-import { drawCaretBar, drawScreenTabs, drawSelection, graphPaper, lightGraphCurves, screenPalette, setScreenFont } from './screen-theme'
+import { drawCaretBar, drawScreenTabs, drawSelection, graphPaper, lightGraphCurves, modernScreen, screenPalette, setScreenFont } from './screen-theme'
 
 export const HORIZONTAL_HOME_TOP=161
 
@@ -79,7 +79,7 @@ export class GraphDisplay {
   get pending():boolean {return !!this.cache?.refine}
 
   constructor(private readonly ctx:CanvasRenderingContext2D, private readonly measure:(text:string,size:number)=>number,
-    private readonly onRefine:()=>void) {this.surface=new SurfaceDisplay(ctx)}
+    private readonly onRefine:()=>void, private readonly stillImage = false) {this.surface=new SurfaceDisplay(ctx)}
 
   nearest(position:Position):GraphHit|undefined {
     const cache=this.cache
@@ -428,14 +428,15 @@ export class GraphDisplay {
     ctx.rect(frame.left,frame.top,frame.width,frame.height)
     ctx.clip()
     const light = format.background==='Light' && modes.screenTheme==='MODERN'
+    const plotPalette = format.background === 'Dark' && modes.screenTheme === 'MODERN LIGHT' ? modernScreen : this.palette
     const colors = light ? {Gray:'#59635D',Light:'#414A45',Blue:'#24578A',Green:'#285D39',White:'#FFFFFF'}
-      : {Gray:this.palette.border,Light:this.palette.axis,Blue:this.palette.curves[0],Green:this.palette.curves[2],White:this.palette.result}
-    const brushes=light?lightGraphCurves:this.palette.curves
+      : {Gray:plotPalette.border,Light:plotPalette.axis,Blue:plotPalette.curves[0],Green:plotPalette.curves[2],White:plotPalette.result}
+    const brushes=light?lightGraphCurves:plotPalette.curves
     ctx.fillStyle = graphPaper(ctx, format.background)
     ctx.fillRect(frame.left,frame.top,frame.width,frame.height)
     const xx=ticks(xi,xa,new D(w.Xscl))
     const yy=ticks(yi,ya,new D(w.Yscl))
-    ctx.strokeStyle=format.gridColor==='Gray'&&!light?this.palette.grid:colors[format.gridColor]
+    ctx.strokeStyle=format.gridColor==='Gray'&&!light?plotPalette.grid:colors[format.gridColor]
     ctx.fillStyle=ctx.strokeStyle
     if (format.grid==='GridLine') {
       for (const value of xx) this.line(px(value),frame.top,px(value),frame.top+frame.height)
@@ -451,8 +452,8 @@ export class GraphDisplay {
       for (const point of xx) this.line(px(point),y-2,px(point),y+2)
       for (const point of yy) this.line(x-2,py(point),x+2,py(point))
       if (format.labels==='LabelOn') {
-        this.label('x',frame.left+frame.width-9,Math.max(frame.top+10,Math.min(y-4,frame.top+frame.height-5)),{size:9,color:light?'#414A45':this.palette.muted})
-        this.label('y',Math.max(frame.left+2,Math.min(x+5,frame.left+frame.width-8)),frame.top+9,{size:9,color:light?'#414A45':this.palette.muted})
+        this.label('x',frame.left+frame.width-9,Math.max(frame.top+10,Math.min(y-4,frame.top+frame.height-5)),{size:9,color:light?'#414A45':plotPalette.muted})
+        this.label('y',Math.max(frame.left+2,Math.min(x+5,frame.left+frame.width-8)),frame.top+9,{size:9,color:light?'#414A45':plotPalette.muted})
       }
     }
     if (modes.graph==='SEQ'&&format.sequence==='Web') {
@@ -475,7 +476,7 @@ export class GraphDisplay {
       const index=drawing?animated++:0
       const wait=modes.plot==='SEQUENTIAL'?index*800:0
       const progress=Math.min(1,Math.max(0,(Date.now()-started+200-wait)/800))
-      const cutoff=drawing?Math.ceil(series.length*progress):series.length
+      const cutoff=drawing&&!this.stillImage?Math.ceil(series.length*progress):series.length
       ctx.strokeStyle=colored
       ctx.fillStyle=colored
       ctx.lineWidth=style==='thick'||style==='dot-thick'?2:1
@@ -521,7 +522,7 @@ export class GraphDisplay {
     if(density&&stats.shade) this.drawDensity(density.points,stats.shade,px,py,brushes)
     if (plot?.visible) {
       const x=px(new D(plot.x)),y=py(new D(plot.y))
-      ctx.strokeStyle=light?'#674414':this.palette.accent
+      ctx.strokeStyle=light?'#674414':plotPalette.accent
       ctx.lineWidth=1
       if (plot.anchor) {
         const ax=px(new D(plot.anchor[0])), ay=py(new D(plot.anchor[1]))

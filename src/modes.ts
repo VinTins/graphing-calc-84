@@ -17,7 +17,7 @@ export const modeRows = [
   { key: 'exactApprox', title: 'Exact/Approx', choices: ['AUTO','EXACT','APPROX'] },
   { key: 'showIntegrationConstant', title: 'Show +C', choices: ['ON','OFF'] },
   { key: 'wordSize', title: 'Word size', choices: ['8-bit','16-bit','32-bit','64-bit'] },
-  { key: 'screenTheme', title: 'Screen theme', choices: ['MODERN', 'CLASSIC LCD'] },
+  { key: 'screenTheme', title: 'Screen theme', choices: ['MODERN', 'CLASSIC LCD', 'MODERN LIGHT'] },
   { key: 'longPressSecond', title: 'Long-press for 2nd', choices: ['ON', 'OFF'] },
 ] as const
 

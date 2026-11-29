@@ -107,7 +107,9 @@ export function paintProgramDrawing(ctx:CanvasRenderingContext2D,graphics:readon
     :[left+(Number(x)-Number(w.Xmin))*width/dx,top+(Number(w.Ymax)-Number(y))*height/dy]
   ctx.save();ctx.beginPath();ctx.rect(left,top,width,height);ctx.clip()
   const paper=graphPaper(ctx,background)
-  const fallback=screenPalette(ctx)===modernScreen&&background==='Light'?'#20291F':screenPalette(ctx).text
+  const palette=screenPalette(ctx)
+  const fallback=palette===modernScreen&&background==='Light'?'#20291F':
+    contrastRatio(palette.text,paper)>=4.5?palette.text:modernScreen.text
   ctx.lineWidth=1.2
   for(const item of graphics) {
     const points=item.points.map(point=>map(point,item.space)),[x,y]=points[0]
@@ -132,7 +134,7 @@ export function paintProgramDrawing(ctx:CanvasRenderingContext2D,graphics:readon
   }
   if(pen) {
     const [x,y]=map([pen.x,pen.y],'graph')
-    ctx.strokeStyle=screenPalette(ctx).accent;ctx.beginPath()
+    ctx.strokeStyle=modes.screenTheme==='MODERN LIGHT'&&background==='Dark'?modernScreen.accent:palette.accent;ctx.beginPath()
     ctx.moveTo(x-5,y);ctx.lineTo(x+5,y);ctx.moveTo(x,y-5);ctx.lineTo(x,y+5);ctx.stroke()
   }
   ctx.restore()

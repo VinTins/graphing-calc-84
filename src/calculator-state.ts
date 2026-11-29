@@ -184,7 +184,7 @@ const screen: Slice<Screen> = {
         ...(help&&draft?{help:{draft,cursor:index(help.cursor,draft.length)}}:{})}
     }
     if (data.kind === 'mem' || data.kind === 'reset') {
-      return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 6 : 1) }
+      return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 7 : 1) }
     }
     if (data.kind === 'error' && errorNames.includes(data.code as ErrorName)) {
       const fromProgram=data.fromProgram===undefined?undefined:record(data.fromProgram)

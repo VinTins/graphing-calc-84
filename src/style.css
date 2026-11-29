@@ -15,6 +15,19 @@
   --alpha: #6cc04a;
 }
 
+:root[data-theme="MODERN LIGHT"] {
+  color-scheme: light;
+  background: #e4ebf4;
+  --second: #075483;
+  --alpha: #235b36;
+  --light-ink: #17263c;
+  --light-muted: #4a5e77;
+  --light-paper: #f8fafd;
+  --light-control: #edf3fa;
+  --light-line: #71849c;
+  --light-error: #a32438;
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -116,6 +129,78 @@ body {
 #slider-settings [role="alert"] { color: #ff8585; margin: 0; }
 .slider-buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
+#share-png {
+  --share-paper: #111318;
+  --share-ink: #e8ebf0;
+  --share-field: #252a32;
+  --share-line: #526174;
+  --share-error: #ff8585;
+  width: min(92vw, 400px);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  border: 1px solid var(--share-line);
+  border-radius: 14px;
+  background: var(--share-paper);
+  color: var(--share-ink);
+  font: 400 14px "Calc Inter", sans-serif;
+}
+[data-theme="MODERN LIGHT"] #share-png {
+  --share-paper: var(--light-paper);
+  --share-ink: var(--light-ink);
+  --share-field: var(--light-control);
+  --share-line: var(--light-line);
+  --share-error: var(--light-error);
+}
+[data-theme="CLASSIC LCD"] #share-png {
+  --share-paper: #cad3b6;
+  --share-ink: #20291f;
+  --share-field: #dce3cc;
+  --share-line: #6d7863;
+  --share-error: #762525;
+  color-scheme: light;
+}
+#share-png::backdrop { background: #0008; }
+#share-png h2 { margin: 0 0 9px; font-size: 17px; }
+#share-png fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 8px;
+  min-width: 0;
+  padding: 0;
+  margin: 0 0 8px;
+  border: 0;
+}
+#share-png label { display: flex; align-items: center; gap: 4px; min-height: 27px; }
+#share-png label:has(:disabled) { opacity: .65; }
+#share-png input { accent-color: var(--second); margin: 0; }
+#share-png img {
+  display: block;
+  max-width: 100%;
+  max-height: min(44dvh, 245px);
+  object-fit: contain;
+  margin: 0 auto;
+  border: 1px solid var(--share-line);
+  border-radius: 6px;
+}
+#share-png [hidden], #share-png output:empty { display: none; }
+#share-png output { display: block; margin-block: 12px; }
+#share-png output[data-error] { color: var(--share-error); }
+#share-png footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 9px; }
+#share-png button {
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid var(--share-line);
+  border-radius: 7px;
+  background: var(--share-field);
+  color: var(--share-ink);
+  font: inherit;
+  touch-action: manipulation;
+}
+#share-png .share-action { border-color: var(--second); font-weight: 600; }
+
 canvas {
   display: block;
   inline-size: 100%;
@@ -128,6 +213,7 @@ canvas {
 }
 
 canvas[data-theme="CLASSIC LCD"] { background: #cad3b6; border-color: #6d7863; }
+canvas[data-theme="MODERN LIGHT"] { background: var(--light-paper); border-color: #a5b4c8; }
 canvas[data-surface] { touch-action: none; cursor: grab; }
 canvas[data-surface]:active { cursor: grabbing; }
 canvas[data-plot-touch] { touch-action: none; }
@@ -492,6 +578,57 @@ canvas[data-plot-touch] { touch-action: none; }
 
 .update { top: 4px; cursor: pointer; touch-action: manipulation; }
 .notice { bottom: 4px; }
+
+[data-theme="MODERN LIGHT"] .key { color: var(--light-ink); }
+[data-theme="MODERN LIGHT"] .cap {
+  background: #dae4f1;
+  border-color: #91a4bc #91a4bc #697e96;
+}
+[data-theme="MODERN LIGHT"] .key-number .cap {
+  background: #fbfdff;
+  border-color: #a3b3c6 #a3b3c6 #8094ac;
+}
+[data-theme="MODERN LIGHT"] :is(.key-operator, .key-enter) .cap { background: #cee2f3; }
+[data-theme="MODERN LIGHT"] .key-second .cap {
+  background: #acd7ee;
+  border-color: #6d9ebc #6d9ebc #567f9c;
+}
+[data-theme="MODERN LIGHT"] .key-alpha .cap {
+  background: #bddfc8;
+  border-color: #769f86 #769f86 #59816a;
+}
+[data-theme="MODERN LIGHT"] .key:is(:active, .pressed) .cap { filter: brightness(.9); }
+[data-theme="MODERN LIGHT"] :is(.key, button, select, input, textarea):focus-visible {
+  outline: 2px solid var(--second);
+  outline-offset: 2px;
+}
+[data-theme="MODERN LIGHT"] :is(.banner, .apps-launchers button, .graph-sliders, #slider-settings) {
+  color: var(--light-ink);
+  background: var(--light-paper);
+  border-color: var(--light-line);
+}
+[data-theme="MODERN LIGHT"] :is(.graph-sliders, #slider-settings) :is(button, select, input:not([type="range"])) {
+  color: var(--light-ink);
+  background: var(--light-control);
+  border-color: var(--light-line);
+}
+[data-theme="MODERN LIGHT"] #slider-settings [role="alert"] { color: var(--light-error); }
+.engineering-panel[data-theme="MODERN LIGHT"] {
+  --engineering-paper: var(--light-paper);
+  --engineering-ink: var(--light-ink);
+  --engineering-field: var(--light-control);
+  --engineering-line: var(--light-line);
+  --engineering-error: var(--light-error);
+}
+.app-panel[data-theme="MODERN LIGHT"] {
+  --app-paper: var(--light-paper);
+  --app-ink: var(--light-ink);
+  --app-muted: var(--light-muted);
+  --app-field: var(--light-control);
+  --app-line: var(--light-line);
+  --app-error: var(--light-error);
+}
+[data-theme="MODERN LIGHT"] :is(input, textarea)::placeholder { color: var(--light-muted); opacity: 1; }
 
 .visually-hidden {
   position: absolute;

@@ -45,12 +45,14 @@ export interface MemoryActions {
   backup(): void
   restore(): void
   reset(): void
+  rememberShareScreen?(): void
+  share?(): void
   importProgram?():void
   saveProgram?(name:string,data:Uint8Array<ArrayBuffer>):void
 }
 
 export const menuItems = {
-  mem: ['RAM reset', 'Backup', 'Restore', 'Import .8xp', 'Export .8xp','About','Sessions'],
+  mem: ['RAM reset', 'Backup', 'Restore', 'Import .8xp', 'Export .8xp','About','Sessions','Share'],
   reset: ['No', 'Reset'],
   error: ['Quit', 'Goto'],
 } as const
@@ -344,7 +346,10 @@ export class Calculator {
   private pressHome(id: string, modifier: Modifier): void {
     if (modifier === 'second') {
       if (id === 'delete') this.edit({ insert: !this.store.state.home.insert })
-      else if (id === 'add') this.store.patch({ screen: { kind: 'mem', selected: 0 } })
+      else if (id === 'add') {
+        this.memoryActions.rememberShareScreen?.()
+        this.store.patch({ screen: { kind: 'mem', selected: 0 } })
+      }
       else if (id === 'enter') this.recall()
       else if (id === 'math') this.openMenu('test')
       else if (id === 'apps') this.openMenu('angle')
@@ -845,7 +850,8 @@ export class Calculator {
       else if(index===2)this.memoryActions.restore()
       else if(index===3)this.memoryActions.importProgram?.()
       else if(index===4)this.store.patch({screen:{kind:'programExport',selected:0}})
-      else this.store.patch({screen:{kind:index===5?'about':'sessions'}})
+      else if(index<=6)this.store.patch({screen:{kind:index===5?'about':'sessions'}})
+      else this.memoryActions.share?.()
     } else if (screen.kind === 'reset') {
       if (index === 0) this.store.patch({ screen: { kind: 'mem', selected: 0 } })
       else {
