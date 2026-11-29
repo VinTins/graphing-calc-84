@@ -142,7 +142,7 @@ export class Display {
     ctx.fillStyle = screen.kind === 'off' ? palette.off : palette.background
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     this.syncReadout(home, screen, modes)
-    if (screen.kind === 'off'||screen.kind==='engineering'||screen.kind==='python') return
+    if (screen.kind === 'off'||screen.kind==='engineering'||screen.kind==='python'||screen.kind==='formulas'||screen.kind==='sessions') return
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
     if(screen.kind==='about') {

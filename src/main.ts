@@ -6,6 +6,7 @@ import { bindGraphTouch } from './graph-touch'
 import { bindGraphSliders } from './slider-controls'
 import { bindEngineeringPanel } from './engineering-panel'
 import { createKeypad } from './keypad'
+import { bindFormulaApp, bindSessionsApp } from './m16-apps'
 import { bindNativeEntry } from './native-entry'
 import { openPersistence, type Persistence } from './persistence'
 import { MAX_PROGRAM_FILE_BYTES,ProgramFileError,readProgramFile } from './program-file'
@@ -70,11 +71,13 @@ const engineeringPanel=bindEngineeringPanel(element('.engineering-panel',HTMLEle
   element('.engineering-launch',HTMLButtonElement),calculator)
 paintEngineering=engineeringPanel.paint
 bindPythonApp(element('.python-app',HTMLElement),element('.python-launch',HTMLButtonElement),calculator)
+bindFormulaApp(element('.formula-app',HTMLElement),element('.formulas-launch',HTMLButtonElement),calculator)
+bindSessionsApp(element('.sessions-app',HTMLElement),calculator)
 
 void start()
 
 document.querySelector('.calculator')?.addEventListener('contextmenu', event => {
-  if (event.target !== nativeEntry && !(event.target instanceof Element && event.target.closest('.python-app'))) event.preventDefault()
+  if (event.target !== nativeEntry && !(event.target instanceof Element && event.target.closest('.app-panel'))) event.preventDefault()
 })
 
 async function start() {

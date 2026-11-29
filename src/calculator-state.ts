@@ -5,6 +5,7 @@ import { clockLabels, type ClockDraft } from './clock'
 import { errorNames, type ErrorName } from './errors'
 import { engineeringSlice, isEngineeringTool, type EngineeringTool } from './engineering-state'
 import { matrixSlice } from './matrix-state'
+import { formulaSlice, sessionSlice } from './m16-state'
 import { presentationStyles, type Presentation } from './format'
 import { menus, type MenuGroup } from './menus'
 import { record } from './migrations'
@@ -60,6 +61,8 @@ export type Screen =
   | { kind:'about' }
   | { kind:'engineering';tool:EngineeringTool }
   | { kind:'python' }
+  | { kind:'formulas' }
+  | { kind:'sessions' }
   | { kind:'programExport';selected:number }
   | { kind:'programFileError';message:string;offset:number }
   | {kind:'drawPen';x:string;y:string;down:boolean}
@@ -173,7 +176,7 @@ const screen: Slice<Screen> = {
     const data = record(value)
     if (data.kind === 'home' || data.kind === 'off' || data.kind === 'graph' || data.kind === 'stats' || data.kind==='matrix'||data.kind==='solver'||data.kind==='program'||data.kind==='about') return { kind: data.kind }
     if (data.kind==='engineering'&&isEngineeringTool(data.tool)) return {kind:'engineering',tool:data.tool}
-    if (data.kind==='python') return {kind:'python'}
+    if (data.kind==='python'||data.kind==='formulas'||data.kind==='sessions') return {kind:data.kind}
     if(data.kind==='catalog'&&(data.origin==='home'||data.origin==='graph'||data.origin==='program')) {
       const help=data.help===undefined?undefined:record(data.help),draft=help?tokens(help.draft):undefined
       return {kind:'catalog',selected:index(data.selected,catalogFor(data.cas===true).length-1),origin:data.origin,
@@ -181,7 +184,7 @@ const screen: Slice<Screen> = {
         ...(help&&draft?{help:{draft,cursor:index(help.cursor,draft.length)}}:{})}
     }
     if (data.kind === 'mem' || data.kind === 'reset') {
-      return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 5 : 1) }
+      return { kind: data.kind, selected: index(data.selected, data.kind === 'mem' ? 6 : 1) }
     }
     if (data.kind === 'error' && errorNames.includes(data.code as ErrorName)) {
       const fromProgram=data.fromProgram===undefined?undefined:record(data.fromProgram)
@@ -261,7 +264,8 @@ function index(value: unknown, maximum: number): number {
 }
 
 const slices = { home, memory, modes, screen, graph: graphSlice, stats: statsSlice, matrix:matrixSlice,solver:solverSlice,
-  program:programSlice,cas:casSlice,engineering:engineeringSlice,python:pythonSlice }
+  program:programSlice,cas:casSlice,engineering:engineeringSlice,python:pythonSlice,
+  formula:formulaSlice,sessions:sessionSlice(home,memory) }
 
 export type CalculatorStore = StateStore<typeof slices>
 export const createCalculatorStore = (): CalculatorStore => new StateStore(slices)

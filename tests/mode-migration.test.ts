@@ -7,6 +7,7 @@ import { initialPrograms } from '../src/program-state'
 import { initialCas } from '../src/cas-state'
 import { initialEngineering } from '../src/engineering-state'
 import { initialPython } from '../src/python-state'
+import { initialFormula, initialSessions } from '../src/m16-state'
 import { Calculator } from '../src/calculator'
 import { createCalculatorStore } from '../src/calculator-state'
 import { migrateSavedState, SCHEMA_VERSION } from '../src/migrations'
@@ -42,6 +43,8 @@ describe('entry mode migrations', () => {
       cas: initialCas(),
       engineering: initialEngineering(),
       python: initialPython(),
+      formula: initialFormula(),
+      sessions: initialSessions(),
       modes: { ...previous.slices.modes, entry: 'MATHPRINT', entryExplicit: false },
     })
     expect(previous.slices.modes.entry).toBe('CLASSIC')

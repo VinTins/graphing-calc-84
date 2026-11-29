@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { Calculator } from '../src/calculator'
 import { createCalculatorStore } from '../src/calculator-state'
+import { initialFormula, initialSessions } from '../src/m16-state'
 import { SCHEMA_VERSION } from '../src/migrations'
 import { openPersistence } from '../src/persistence'
 import { currentScript, editScriptList, initialPython, replacePythonScript } from '../src/python-state'
@@ -29,12 +30,13 @@ describe('Python script state', () => {
     calc.press('7')
     calc.engineering.edit('value', '0.1')
     calc.press('enter')
-    const { python: _new, ...slices } = original.snapshot().slices
+    const { python: _python, formula: _formula, sessions: _sessions, ...slices } = original.snapshot().slices
 
     const target = createCalculatorStore()
     const disk = await openPersistence(target, { name: crypto.randomUUID() })
     disk.restore(JSON.stringify({ schemaVersion: 17, slices }))
-    expect(target.snapshot()).toEqual({ schemaVersion: SCHEMA_VERSION, slices: { ...slices, python: initialPython() } })
+    expect(target.snapshot()).toEqual({ schemaVersion: SCHEMA_VERSION,
+      slices: { ...slices, python: initialPython(), formula: initialFormula(), sessions: initialSessions() } })
     disk.close()
   })
 

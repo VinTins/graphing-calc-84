@@ -73,7 +73,49 @@ test('runs math, random, UTF-8 input and blank input lines in the output screen'
   await code(page).fill('print(input())')
   await page.getByLabel('Python input lines').fill('')
   await run(page).tap()
-  await expect(output(page)).toContainText('Add one line per input() call')
+  await page.getByRole('textbox', { name: 'Reply' }).fill('offline')
+  await page.getByRole('button', { name: 'Send', exact: true }).tap()
+  await expect(output(page)).toHaveText('offline\noffline')
+})
+
+test('pauses and resumes the same Python script at two successive offline input calls', async ({ page, context }) => {
+  await bootstrap(page)
+  await context.setOffline(true)
+  await openPython(page)
+  await createScript(page, 'terminal')
+  await code(page).fill([
+    'print("Starting once")', 'def reply(prompt):', '    return input(prompt)',
+    'a = reply("First? ")', 'b = reply("Second? ")', 'print(a + b)',
+  ].join('\n'))
+  await run(page).tap()
+  const reply = page.getByRole('textbox', { name: 'Reply' })
+  await expect(output(page)).toHaveText('Starting once\nFirst?')
+  await reply.fill('ab')
+  await reply.press('Enter')
+  await expect(output(page)).toHaveText('Starting once\nFirst? ab\nSecond?')
+  await expect(reply).toHaveValue('')
+  await reply.fill('cd')
+  await page.getByRole('button', { name: 'Send', exact: true }).tap()
+  await expect(output(page)).toHaveText('Starting once\nFirst? ab\nSecond? cd\nabcd')
+  await expect(reply).toBeHidden()
+})
+
+test('stops Python while it waits for input and can run a different script offline', async ({ page, context }) => {
+  await bootstrap(page)
+  await context.setOffline(true)
+  await openPython(page)
+  await createScript(page, 'paused')
+  await code(page).fill('input("Wait here: ")\nprint("MUST NOT RUN")')
+  await run(page).tap()
+  const reply = page.getByRole('textbox', { name: 'Reply' })
+  await expect(reply).toBeVisible()
+  await page.getByRole('button', { name: 'Stop', exact: true }).tap()
+  await expect(output(page)).toHaveText('Wait here:\nStopped.')
+  await expect(reply).toBeHidden()
+  await page.getByRole('button', { name: 'Editor', exact: true }).tap()
+  await code(page).fill('print("Ready")')
+  await run(page).tap()
+  await expect(output(page)).toHaveText('Ready')
 })
 
 test('renames and deletes with confirmation and restores a Python script offline in landscape', async ({ page, context }) => {

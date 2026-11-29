@@ -22,6 +22,7 @@
           <div class="apps-launchers">
             <button type="button" class="engineering-launch" hidden>ENGINEERING</button>
             <button type="button" class="python-launch" hidden>PYTHON</button>
+            <button type="button" class="formulas-launch" hidden>FORMULAS</button>
           </div>
           <section class="engineering-panel" aria-labelledby="engineering-title" data-native-keyboard hidden>
             <header>
@@ -58,7 +59,7 @@
         <div id="notice" class="banner notice" hidden role="status"></div>
       </div>
       <div class="keypad" role="group" aria-label="Calculator keys"></div>
-      <section class="python-app" aria-labelledby="python-title" data-native-keyboard hidden>
+      <section class="app-panel python-app" aria-labelledby="python-title" data-native-keyboard hidden>
         <header>
           <h2 id="python-title">Python</h2>
           <p class="python-status" role="status"></p>
@@ -75,7 +76,7 @@
             autocomplete="off" autocorrect="off" spellcheck="false" wrap="off"></textarea>
           <details class="python-stdin">
             <summary>Input for input()</summary>
-            <label for="python-input">Enter one line per input() call before running.</label>
+            <label for="python-input">Optional. Enter replies one per line before running.</label>
             <textarea id="python-input" aria-label="Python input lines" autocapitalize="off"
               autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
           </details>
@@ -85,14 +86,20 @@
           </footer>
         </div>
         <div class="python-console" hidden>
-          <pre tabindex="0" aria-label="Python output"></pre>
+          <pre id="python-output" tabindex="0" aria-label="Python output"></pre>
+          <form class="python-reply" hidden>
+            <label for="python-reply">Reply</label>
+            <input id="python-reply" type="text" aria-describedby="python-output" maxlength="8192"
+              autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+            <button type="submit">Send</button>
+          </form>
           <footer>
             <button class="python-edit" type="button">Editor</button>
             <button class="python-stop" type="button" hidden>Stop</button>
             <button class="python-rerun" type="button">Run again</button>
           </footer>
         </div>
-        <dialog class="python-dialog" aria-labelledby="python-dialog-title">
+        <dialog class="app-dialog python-dialog" aria-labelledby="python-dialog-title">
           <form>
             <h3 id="python-dialog-title"></h3>
             <label class="python-name-label">Script name <input class="python-name" type="text" autocapitalize="off"
@@ -102,6 +109,51 @@
             <footer>
               <button class="python-dialog-cancel" type="button">Cancel</button>
               <button class="python-dialog-submit" type="submit"></button>
+            </footer>
+          </form>
+        </dialog>
+      </section>
+      <section class="app-panel formula-app" aria-labelledby="formula-title" data-native-keyboard hidden>
+        <header>
+          <h2 id="formula-title">Formulas</h2>
+          <button class="formula-exit" type="button">Back to APPS</button>
+        </header>
+        <form class="formula-editor">
+          <div class="formula-catalog">
+            <label>Category <select class="formula-category" aria-label="Category"></select></label>
+            <label>Formula <select class="formula-selection" aria-label="Formula"></select></label>
+          </div>
+          <p class="formula-equation"></p>
+          <p class="app-note">Leave one value blank, then choose its unit and solve.</p>
+          <div class="formula-fields"></div>
+          <footer><button class="formula-solve" type="submit">Solve</button></footer>
+          <output class="formula-answer" aria-label="Formula result"></output>
+        </form>
+      </section>
+      <section class="app-panel sessions-app" aria-labelledby="sessions-title" data-native-keyboard hidden>
+        <header>
+          <h2 id="sessions-title">Sessions</h2>
+          <button class="sessions-exit" type="button">Back to MEM</button>
+        </header>
+        <div class="sessions-list">
+          <button class="session-save" type="button">Save current history</button>
+          <label>Saved session <select class="session-selection" aria-label="Saved session"></select></label>
+          <p class="app-note session-summary"></p>
+          <footer>
+            <button class="session-rename" type="button">Rename</button>
+            <button class="session-delete" type="button">Delete</button>
+            <button class="session-open" type="button">Reopen</button>
+          </footer>
+        </div>
+        <dialog class="app-dialog session-dialog" aria-labelledby="session-dialog-title">
+          <form>
+            <h3 id="session-dialog-title"></h3>
+            <label class="session-name-label">Session name <input class="session-name" type="text" autocomplete="off"></label>
+            <p class="session-delete-message" hidden></p>
+            <p class="session-error" role="alert" hidden></p>
+            <footer>
+              <button class="session-cancel" type="button">Cancel</button>
+              <button class="session-submit" type="submit"></button>
             </footer>
           </form>
         </dialog>

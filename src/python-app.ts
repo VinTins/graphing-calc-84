@@ -9,6 +9,7 @@ export function bindPythonApp(panel: HTMLElement, launch: HTMLButtonElement, cal
   const scripts = find<HTMLSelectElement>('select'), code = find<HTMLTextAreaElement>('.python-code')
   const input = find<HTMLTextAreaElement>('#python-input'), stdin = find<HTMLDetailsElement>('.python-stdin')
   const output = find('pre')
+  const replyForm = find<HTMLFormElement>('.python-reply'), reply = find<HTMLInputElement>('#python-reply')
   const newScript = find<HTMLButtonElement>('.python-new'), rename = find<HTMLButtonElement>('.python-rename')
   const remove = find<HTMLButtonElement>('.python-delete'), run = find<HTMLButtonElement>('.python-run')
   const showOutput = find<HTMLButtonElement>('.python-show-output'), edit = find<HTMLButtonElement>('.python-edit')
@@ -24,6 +25,8 @@ export function bindPythonApp(panel: HTMLElement, launch: HTMLButtonElement, cal
   let ready = false
   let unavailable = false
   let running: string | undefined
+  let waiting = false
+  let transcript = ''
   let dialogAction: 'create' | 'rename' | 'delete' = 'create'
   let optionNames = ''
 
@@ -58,21 +61,24 @@ export function bindPythonApp(panel: HTMLElement, launch: HTMLButtonElement, cal
     showOutput.disabled = !script?.output
     edit.disabled = !!running
     stop.hidden = !running
+    replyForm.hidden = !waiting
     rerun.hidden = !!running
     rerun.disabled = run.disabled
     status.textContent = unavailable ? 'Python could not load. Run to retry.' :
-      worker && !ready ? 'Loading Python…' : running ? 'Running…' : ''
+      worker && !ready ? 'Loading Python…' : waiting ? 'Waiting for input…' : running ? 'Running…' : ''
     output.dataset.result = running ? '' : script?.output?.kind ?? ''
-    const text = running ? '' : script?.output ? script.output.text || 'Finished with no output.' : 'No output yet.'
+    const text = running ? transcript : script?.output ? script.output.text || 'Finished with no output.' : 'No output yet.'
     if (output.textContent !== text) {
       output.textContent = text
-      output.scrollTop = 0
+      output.scrollTop = running ? output.scrollHeight : 0
     }
   }
 
   function finish(result: PythonOutput): void {
     const filename = running
     running = undefined
+    waiting = false
+    transcript = ''
     if (filename) save(replacePythonScript(store.state.python, filename, result.text.length <= pythonOutputLimit ?
       { output: result } : { output: { ...result, text: result.text.slice(0, pythonOutputLimit) } }))
     else paint()
@@ -101,6 +107,12 @@ export function bindPythonApp(panel: HTMLElement, launch: HTMLButtonElement, cal
         if (data.type === 'ready') {
           ready = true
           paint()
+        } else if (data.type === 'input' && running) {
+          transcript = data.text
+          waiting = true
+          reply.value = ''
+          paint()
+          reply.focus()
         } else if (data.type === 'result' && running) finish(data.output)
         else if (data.type === 'unavailable') failed()
       }
@@ -115,6 +127,11 @@ export function bindPythonApp(panel: HTMLElement, launch: HTMLButtonElement, cal
     }
     paint()
     return worker
+  }
+
+  function stopScript(): void {
+    endWorker()
+    finish({ kind: 'stopped', text: transcript ? transcript.trimEnd() + '\nStopped.' : 'Stopped.' })
   }
 
   function runScript(): void {
@@ -152,10 +169,7 @@ export function bindPythonApp(panel: HTMLElement, launch: HTMLButtonElement, cal
     startWorker()
   })
   find('.python-exit').addEventListener('click', () => {
-    if (running) {
-      endWorker()
-      finish({ kind: 'stopped', text: 'Stopped.' })
-    }
+    if (running) stopScript()
     calculator.press('apps')
   })
   scripts.addEventListener('change', () => {
@@ -171,7 +185,7 @@ export function bindPythonApp(panel: HTMLElement, launch: HTMLButtonElement, cal
   rename.addEventListener('click', () => showDialog('rename'))
   remove.addEventListener('click', () => showDialog('delete'))
   find('.python-dialog-cancel').addEventListener('click', () => dialog.close())
-  find('form').addEventListener('submit', event => {
+  dialog.querySelector('form')!.addEventListener('submit', event => {
     event.preventDefault()
     try {
       save(editScriptList(store.state.python, dialogAction, name.value))
@@ -186,9 +200,13 @@ export function bindPythonApp(panel: HTMLElement, launch: HTMLButtonElement, cal
   edit.addEventListener('click', () => save({ ...store.state.python, view: 'editor' }))
   run.addEventListener('click', runScript)
   rerun.addEventListener('click', runScript)
-  stop.addEventListener('click', () => {
-    endWorker()
-    finish({ kind: 'stopped', text: 'Stopped.' })
+  stop.addEventListener('click', stopScript)
+  replyForm.addEventListener('submit', event => {
+    event.preventDefault()
+    if (!worker || !waiting) return
+    worker.postMessage({ type: 'reply', value: reply.value })
+    waiting = false
+    paint()
   })
 
   store.subscribe(paint)

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { initialGraph } from '../src/graph-state'
 import { initialEngineering } from '../src/engineering-state'
 import { initialPython } from '../src/python-state'
+import { initialFormula, initialSessions } from '../src/m16-state'
 import { initialMatrices } from '../src/matrix-state'
 import { initialStats } from '../src/stats-state'
 import { initialSolver } from '../src/solver-state'
@@ -176,6 +177,7 @@ describe('whole-store saves', () => {
       schemaVersion: SCHEMA_VERSION,
       slices: { ...previous.slices, graph: initialGraph(), stats: initialStats(), matrix: initialMatrices(), solver: initialSolver(),
         program: initialPrograms(), cas: { bindings: {} }, engineering: initialEngineering(), python: initialPython(),
+        formula: initialFormula(), sessions: initialSessions(),
         home: { ...previous.slices.home, hiddenBefore: 0 }, modes: initialModes() },
     })
     store.patch({ modes: { ...store.state.modes, angle: 'DEGREE', entry: 'MATHPRINT', complex: 'a+bi' } })

@@ -163,6 +163,12 @@ Press **APPS**, then tap **ENGINEERING**. Choose a numbered tool with the keypad
 
 Press **APPS → PYTHON**, choose **New**, and name the script. Type or paste Python into the editor, then press **Run**. Try `print(2**10)` or import `math` and try `print(math.sqrt(16))`. The **Output** screen shows printed text and errors with line numbers. Press **Stop** to end a running script.
 
-For scripts that call `input()`, expand **Input for input()** and type one response per line before pressing **Run**. You can select, rename, and delete saved scripts in the editor. Scripts, input lines, and the last output per script are stored locally and included in MEM backups.
+When a script calls `input()`, type in **Reply** on the output screen and press **Send** or **Enter**. You can also expand **Input for input()** before running and enter replies one per line. Use pre-entered replies in browsers without WebAssembly JavaScript Promise Integration. Scripts, pre-entered replies, and the last output per script are stored locally and included in MEM backups.
 
 Pyodide runs in a separate worker when you open Python or run a script. The first online app load caches the Python runtime for offline use. The bundled standard library includes `math` and `random`. [Pyodide source and licenses](public/python/SOURCES.txt)
+
+## M16 formulas and saved sessions
+
+- Press **APPS → FORMULAS** and select a category and formula. Fill in the known values, choose units, leave the unknown blank, and press **Solve**. For final velocity, enter 0 m/s, 9.8 m/s², and 2 s to get 19.6 m/s.
+- Press **2nd → + (MEM) → Sessions** and choose **Save current history**. Select a saved session to reopen it on Home, rename it, or delete it. Reopening restores the history, current entry, cursor, and Ans from that session. The rest of calculator memory stays as it was.
+- The active formula draft and named sessions are available offline and included in MEM backups.

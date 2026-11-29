@@ -50,7 +50,7 @@ export interface MemoryActions {
 }
 
 export const menuItems = {
-  mem: ['RAM reset', 'Backup', 'Restore', 'Import .8xp', 'Export .8xp','About'],
+  mem: ['RAM reset', 'Backup', 'Restore', 'Import .8xp', 'Export .8xp','About','Sessions'],
   reset: ['No', 'Reset'],
   error: ['Quit', 'Goto'],
 } as const
@@ -235,7 +235,7 @@ export class Calculator {
       else if(screen.kind==='about') {
         if(id==='clear'||id==='enter')this.store.patch({screen:{kind:'mem',selected:5}})
       }
-      else if (screen.kind!=='python') this.pressSystemMenu(screen, id)
+      else if (screen.kind!=='python'&&screen.kind!=='formulas'&&screen.kind!=='sessions') this.pressSystemMenu(screen, id)
     }
     this.redraw()
   }
@@ -845,7 +845,7 @@ export class Calculator {
       else if(index===2)this.memoryActions.restore()
       else if(index===3)this.memoryActions.importProgram?.()
       else if(index===4)this.store.patch({screen:{kind:'programExport',selected:0}})
-      else this.store.patch({screen:{kind:'about'}})
+      else this.store.patch({screen:{kind:index===5?'about':'sessions'}})
     } else if (screen.kind === 'reset') {
       if (index === 0) this.store.patch({ screen: { kind: 'mem', selected: 0 } })
       else {
